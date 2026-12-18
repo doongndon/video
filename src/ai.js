@@ -1,7 +1,11 @@
-// AI editing with Google Gemini, using the person's own API key. The browser talks to
-// generativelanguage.googleapis.com directly (there is no server of ours in between).
-// What is sent: for the assistant, a text summary of the timeline (clip names and times, caption
-// and title text); for Gemini speech recognition, the mixed sequence audio. Video frames are not sent.
+// AI editing with Claude (Anthropic) or Google Gemini, using the person's own API key. The browser
+// talks to api.anthropic.com or generativelanguage.googleapis.com directly (there is no server of
+// ours in between). What is sent: for the assistant, a text summary of the timeline (clip names and
+// times, caption and title text) and, when turned on, scene snapshots (small JPEGs); for Gemini
+// speech recognition, the mixed sequence audio (Gemini only: Claude does not take audio).
+//
+// The callers build Gemini-shaped bodies; generate() sends them to the chosen provider and always
+// answers in Gemini's shape (see claude.js for the Claude side).
 
 import { store } from './store.js';
 import * as edit from './edit.js';
@@ -13,18 +17,26 @@ import {
 } from './features.js';
 import { sequenceAudio16k, createCaptionTrack, ASR_LANGUAGES } from './captions.js';
 import { sampleFrames } from './export.js';
+import { claudeGenerate, CLAUDE_MODELS, DEFAULT_CLAUDE_MODEL } from './claude.js';
+
+export { CLAUDE_MODELS, DEFAULT_CLAUDE_MODEL, CLAUDE_KEY_PAGE, checkClaude } from './claude.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const PREF = 'montage.gemini';
+const CLAUDE_PREF = 'montage.claude';
+const PROVIDER_PREF = 'montage.ai';
 export const API_KEY_PAGE = 'https://aistudio.google.com/apikey';
 
-// ---------------------------------------------------------------- settings (key, model)
+// ---------------------------------------------------------------- settings (provider, keys, models)
 
 export const geminiSettings = loadSettings();
+export const claudeSettings = loadClaudeSettings();
+/** The provider picked in 설정; Claude for new users. */
+export const aiSettings = { provider: readJSON(globalThis.localStorage || { getItem: () => null }, PROVIDER_PREF).provider === 'gemini' ? 'gemini' : 'claude' };
 
-function readJSON(storage) {
+function readJSON(storage, pref = PREF) {
   try {
-    return JSON.parse(storage.getItem(PREF) || '{}') || {};
+    return JSON.parse(storage.getItem(pref) || '{}') || {};
   } catch {
     return {};
   }
@@ -41,6 +53,17 @@ function loadSettings() {
     // scene snapshots: 'off' | 'auto' (whole-video edit only) | 'always' (also the assistant chat)
     scenes: ['off', 'auto', 'always'].includes(saved.scenes) ? saved.scenes : 'auto',
     sceneEvery: Number(saved.sceneEvery) > 0 ? Number(saved.sceneEvery) : 2,
+  };
+}
+
+function loadClaudeSettings() {
+  const saved = readJSON(globalThis.localStorage || { getItem: () => null }, CLAUDE_PREF);
+  const session = readJSON(globalThis.sessionStorage || { getItem: () => null }, CLAUDE_PREF);
+  const model = saved.model || session.model;
+  return {
+    key: saved.key || session.key || '',
+    model: CLAUDE_MODELS.some((m) => m.id === model) ? model : DEFAULT_CLAUDE_MODEL,
+    remember: !!saved.key,
   };
 }
 
@@ -64,6 +87,56 @@ export function saveGeminiSettings({
   }
   store.emit('gemini-settings');
 }
+
+/** The Claude key and model, kept like the Gemini ones. */
+export function saveClaudeSettings({ key = claudeSettings.key, model = claudeSettings.model, remember = claudeSettings.remember } = {}) {
+  Object.assign(claudeSettings, {
+    key: String(key || '').trim(),
+    model: CLAUDE_MODELS.some((m) => m.id === model) ? model : DEFAULT_CLAUDE_MODEL,
+    remember: !!remember,
+  });
+  try {
+    if (claudeSettings.remember) {
+      localStorage.setItem(CLAUDE_PREF, JSON.stringify({ key: claudeSettings.key, model: claudeSettings.model }));
+      sessionStorage.removeItem(CLAUDE_PREF);
+    } else {
+      sessionStorage.setItem(CLAUDE_PREF, JSON.stringify({ key: claudeSettings.key, model: claudeSettings.model }));
+      localStorage.setItem(CLAUDE_PREF, JSON.stringify({ model: claudeSettings.model }));
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  store.emit('gemini-settings');
+}
+
+export function setAiProvider(provider) {
+  aiSettings.provider = provider === 'gemini' ? 'gemini' : 'claude';
+  try {
+    localStorage.setItem(PROVIDER_PREF, JSON.stringify({ provider: aiSettings.provider }));
+  } catch {
+    /* storage unavailable */
+  }
+  store.emit('gemini-settings');
+}
+
+/** The provider that answers: the chosen one, or the other one when only it has a key. */
+export function aiProvider() {
+  const p = aiSettings.provider;
+  const other = p === 'claude' ? 'gemini' : 'claude';
+  return !keyOf(p) && keyOf(other) ? other : p;
+}
+const keyOf = (p) => (p === 'claude' ? claudeSettings.key : geminiSettings.key);
+/** Is there a key for the text / vision / tool features? */
+export const aiReady = () => !!keyOf(aiProvider());
+/** "Claude" or "Gemini", for messages. */
+export const aiName = () => (aiProvider() === 'claude' ? 'Claude' : 'Gemini');
+/** The model in use, for status lines. */
+export function aiModelLabel() {
+  if (aiProvider() === 'claude') return CLAUDE_MODELS.find((m) => m.id === claudeSettings.model)?.label.replace(/\s*\(.*\)$/, '') || claudeSettings.model;
+  return geminiSettings.model || '자동 선택';
+}
+/** For the Gemini-only features (pictures that are drawn, Gemini speech recognition). */
+export const NEED_GEMINI_IMAGE = '이 기능은 이미지를 그리는 모델이 필요해 Gemini 키가 있어야 합니다(Claude는 그림을 그리지 못합니다). AI 패널 ▸ 설정에서 Gemini 키를 넣으세요.';
 
 // ---------------------------------------------------------------- REST calls
 
@@ -134,13 +207,26 @@ async function ensureModel(signal) {
   return geminiSettings.model;
 }
 
-export async function generate(body, signal) {
+async function geminiGenerate(body, signal) {
   const model = await ensureModel(signal);
   return call(`models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', body, signal });
 }
 
-/** generateContent with a given model (e.g. an image-capable one for the photo editor). */
+/**
+ * generateContent with the provider in use (Claude or Gemini); answers in Gemini's shape.
+ * opts.effort ('low' | 'medium') is used by Claude only.
+ */
+export async function generate(body, signal, { effort } = {}) {
+  if (aiProvider() === 'claude') {
+    if (!claudeSettings.key) throw new Error('AI 키를 먼저 넣으세요 (AI 편집 패널 ▸ 설정에서 Claude 또는 Gemini 키)');
+    return claudeGenerate(body, { key: claudeSettings.key, model: claudeSettings.model, signal, effort });
+  }
+  return geminiGenerate(body, signal);
+}
+
+/** generateContent with a given model (e.g. an image-capable Gemini one for the photo editor). */
 export function generateWith(model, body, signal) {
+  if (/^claude-/.test(model)) return claudeGenerate(body, { key: claudeSettings.key, model, signal });
   return call(`models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', body, signal });
 }
 
@@ -236,7 +322,7 @@ export async function transcribeWithGemini({ seq, start, end, language = 'korean
     const b = Math.min(total, a + CHUNK_SECONDS);
     onStatus(`Gemini가 듣고 받아 적는 중… (${i + 1}/${n})`, 0.15 + 0.8 * (i / n));
     const data = await blobToBase64(wav16k(samples.subarray(Math.round(a * 16000), Math.round(b * 16000))));
-    const d = await generate({
+    const d = await geminiGenerate({
       contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data } }, { text: transcribePrompt(b - a, langName) }] }],
       generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: CUE_SCHEMA },
     }, signal);
@@ -262,21 +348,23 @@ export async function transcribeWithGemini({ seq, start, end, language = 'korean
   return cues;
 }
 
-// ---------------------------------------------------------------- scene snapshots (so Gemini can see the video)
+// ---------------------------------------------------------------- scene snapshots (so the AI can see the video)
 
-export const MAX_SCENES = 150;
+/** At most this many snapshots per request (Claude takes up to 100 pictures in one request). */
+export const maxScenes = () => (aiProvider() === 'claude' ? 100 : 150);
 
-/** Times to photograph: every `every` seconds, spread out further so there are at most MAX_SCENES. */
+/** Times to photograph: every `every` seconds, spread out further so there are at most maxScenes(). */
 export function sceneTimes(seq, every = geminiSettings.sceneEvery) {
   const dur = sequenceDuration(seq);
   if (dur <= 0) return [];
-  const step = Math.max(every, dur / MAX_SCENES);
+  const max = maxScenes();
+  const step = Math.max(every, dur / max);
   const out = [];
-  for (let t = Math.min(step / 2, dur / 2); t < dur && out.length < MAX_SCENES; t += step) out.push(Math.round(t * 100) / 100);
+  for (let t = Math.min(step / 2, dur / 2); t < dur && out.length < max; t += step) out.push(Math.round(t * 100) / 100);
   return out;
 }
 
-/** Gemini parts: a note, then "[12.0초]" + JPEG for each sampled moment of the current timeline. */
+/** Request parts: a note, then "[12.0초]" + JPEG for each sampled moment of the current timeline. */
 async function sceneParts(onStatus, signal) {
   const seq = store.seq;
   const times = sceneTimes(seq);
@@ -647,16 +735,16 @@ export async function runAssistant(prompt, { history = [], onEvent = () => {}, o
   const contents = history.slice(-8).map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   const shots = scenes ? await sceneParts(onStatus, signal) : [];
   contents.push({ role: 'user', parts: [{ text: `[현재 타임라인 정보]\n${JSON.stringify(timelineContext())}` }, ...shots, { text: `[요청]\n${prompt}` }] });
-  onStatus(shots.length ? 'Gemini가 장면과 자막을 보는 중…' : '생각하는 중…');
+  onStatus(shots.length ? `${aiName()}가 장면과 자막을 보는 중…` : '생각하는 중…');
   const mark = store.undoMark();
   let edits = 0;
   keepTracks = new Set(keepTrackIds);
   try {
     for (let round = 0; round < maxRounds; round++) {
-      const d = await generate({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: DECLARATIONS, generationConfig: { temperature: 0.2 } }, signal);
+      const d = await generate({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: DECLARATIONS, generationConfig: { temperature: 0.2 } }, signal, { effort: 'medium' });
       const cand = firstCandidate(d);
-      // keep the model turn as returned (Gemini needs its thought signatures back); a turn must say
-      // whose it is, or the next request is refused
+      // keep the model turn as returned (Gemini needs its thought signatures back, Claude its raw
+      // content with thinking blocks); a turn must say whose it is, or the next request is refused
       contents.push(cand.content.role ? cand.content : { ...cand.content, role: 'model' });
       const calls = (cand.content.parts || []).filter((p) => p.functionCall);
       if (!calls.length) return { text: textOf(cand.content) || '(답이 비어 있습니다)', edits };

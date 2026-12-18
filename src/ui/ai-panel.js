@@ -1,6 +1,6 @@
-// "AI 편집" panel: a Gemini editing assistant (ask in words, it edits the timeline with tools),
-// a transcript view for text-based editing (fix caption text, cut lines out of the video), and
-// the Gemini API key / model settings.
+// "AI 편집" panel: an editing assistant (Claude or Gemini; ask in words, it edits the timeline with
+// tools), a transcript view for text-based editing (fix caption text, cut lines out of the video),
+// and the settings: provider, Claude and Gemini API keys and models.
 
 import { store } from '../store.js';
 import { h, formatTimecode } from '../util.js';
@@ -8,7 +8,9 @@ import { toast, loadPref, savePref } from './common.js';
 import { icon } from './icons.js';
 import { clipEnd, clipsOnTrack, videoTracks } from '../model.js';
 import {
-  geminiSettings, saveGeminiSettings, listGeminiModels, runAssistant, AI_TOOLS, API_KEY_PAGE, sceneTimes, MAX_SCENES,
+  geminiSettings, saveGeminiSettings, listGeminiModels, runAssistant, AI_TOOLS, API_KEY_PAGE, sceneTimes, maxScenes,
+  claudeSettings, saveClaudeSettings, aiSettings, setAiProvider, aiProvider, aiReady, aiName, aiModelLabel,
+  CLAUDE_MODELS, CLAUDE_KEY_PAGE, checkClaude,
 } from '../ai.js';
 import { openAutoCaptionDialog } from './dialogs.js';
 import { AUTO_STYLES, AUTO_STEPS, runAutoEdit } from '../autoedit.js';
@@ -31,7 +33,10 @@ const PROMPTS = [
 const STATE_ICONS = { run: 'clock', done: 'check', skip: 'minus', fail: 'close' };
 const STATE_NAMES = { run: '진행 중', done: '완료', skip: '건너뜀', fail: '실패' };
 
-const keyHint = () => h('div.note', 'Gemini API 키는 Google AI Studio에서 무료로 만들 수 있습니다: ', h('a', { href: API_KEY_PAGE, target: '_blank', rel: 'noopener' }, 'aistudio.google.com/apikey'));
+const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+const geminiHint = () => h('div.note', 'Gemini API 키는 Google AI Studio에서 무료로 만들 수 있습니다: ', link(API_KEY_PAGE, 'aistudio.google.com/apikey'));
+const claudeHint = () => h('div.note', 'Claude API 키는 Anthropic 콘솔의 API Keys에서 만듭니다(사용한 만큼 요금): ', link(CLAUDE_KEY_PAGE, 'console.anthropic.com ▸ API Keys'));
+const keyHint = () => h('div', claudeHint(), geminiHint());
 
 export function createAiPanel() {
   let section = loadPref('ai.section', 'auto');
@@ -117,9 +122,10 @@ export function createAiPanel() {
       stopBtn.hidden = !auto.running;
       startBtn.disabled = !steps.size;
       const nScenes = geminiSettings.scenes !== 'off' ? sceneTimes(store.seq).length : 0;
-      keyNote.textContent = geminiSettings.key
-        ? `Gemini(${geminiSettings.model || '자동 선택'})가 자막${nScenes ? `과 장면 사진 약 ${nScenes}장(${geminiSettings.sceneEvery}초마다)` : ''}을 보고 내용 편집을 합니다. 자막이 없으면 Gemini로 만듭니다.${nScenes ? '' : ' 장면 사진 보내기는 설정에서 켤 수 있습니다.'}`
-        : 'Gemini 키가 없습니다: 자막은 Whisper(처음 한 번 약 80MB 내려받기)로 만들고, 내용 편집(길이 맞추기·강조 문구 등)은 건너뜁니다. 설정 탭에서 키를 넣으면 전부 됩니다.';
+      const captionsBy = geminiSettings.key ? 'Gemini로' : 'Whisper(이 브라우저 안에서, 처음 한 번 약 80MB 내려받기)로';
+      keyNote.textContent = aiReady()
+        ? `${aiName()}(${aiModelLabel()})가 자막${nScenes ? `과 장면 사진 약 ${nScenes}장(${geminiSettings.sceneEvery}초마다)` : ''}을 보고 내용 편집을 합니다. 자막이 없으면 ${captionsBy} 만듭니다.${nScenes ? '' : ' 장면 사진 보내기는 설정에서 켤 수 있습니다.'}`
+        : `AI 키가 없습니다: 자막은 ${captionsBy} 만들고, 내용 편집(길이 맞추기·강조 문구 등)은 건너뜁니다. 설정 탭에서 Claude 또는 Gemini 키를 넣으면 전부 됩니다.`;
       result.replaceChildren();
       if (auto.summary) {
         result.append(h('div.ai-msg.model', auto.summary.text || '전체 편집을 마쳤습니다.'),
@@ -189,7 +195,7 @@ export function createAiPanel() {
     const clear = h('button.small', { onclick: () => { chat.log = []; chat.history = []; renderLog(); }, title: '대화 지우기' }, '대화 지우기');
     const chips = h('div.ai-chips', PROMPTS.map(([label, text]) => h('button.small', { onclick: () => submit(text, label), title: text }, label)));
     const noKey = h('div.ai-card',
-      h('b', 'Gemini API 키가 필요합니다'),
+      h('b', 'AI API 키가 필요합니다 (Claude 또는 Gemini)'),
       h('div', '설정 탭에서 키를 넣으면, 말로 요청해서 편집할 수 있습니다. AI는 영상 화면과 소리를 직접 보지 못하고 타임라인 정보와 자막 글자만 봅니다.'),
       h('div.inline', h('button.primary', { onclick: () => show('settings') }, '설정 열기')), keyHint());
 
@@ -227,9 +233,9 @@ export function createAiPanel() {
         toast('AI 전체 편집이 진행 중입니다. 끝난 뒤에 요청하세요.');
         return;
       }
-      if (!geminiSettings.key) {
+      if (!aiReady()) {
         show('settings');
-        toast('Gemini API 키를 먼저 넣으세요');
+        toast('Claude 또는 Gemini API 키를 먼저 넣으세요');
         return;
       }
       input.value = '';
@@ -274,9 +280,9 @@ export function createAiPanel() {
     const status = h('div.ai-status');
     const compose = h('div.ai-compose', input, h('div.ai-compose-btns', send, stop));
     chat.sync = () => {
-      noKey.hidden = !!geminiSettings.key;
-      for (const el of [chips, logEl, compose]) el.hidden = !geminiSettings.key && !chat.log.length;
-      status.textContent = geminiSettings.key ? `Gemini · ${geminiSettings.model || '모델 자동 선택'}` : '';
+      noKey.hidden = aiReady();
+      for (const el of [chips, logEl, compose]) el.hidden = !aiReady() && !chat.log.length;
+      status.textContent = aiReady() ? `${aiName()} · ${aiModelLabel()}` : '';
       send.hidden = chat.running;
       stop.hidden = !chat.running;
     };
@@ -433,6 +439,59 @@ export function createAiPanel() {
 
   // ---------------------------------------------------------------- settings
   function settingsView() {
+    // provider
+    const provider = h('select', { 'aria-label': 'AI 공급자' },
+      [['claude', 'Claude (Anthropic)'], ['gemini', 'Gemini (Google)']].map(([v, t]) => h('option', { value: v }, t)));
+    provider.value = aiSettings.provider;
+    const providerNote = h('div.note');
+    const syncProvider = () => {
+      const p = aiProvider();
+      providerNote.textContent = p !== aiSettings.provider
+        ? `${aiSettings.provider === 'claude' ? 'Claude' : 'Gemini'} 키가 없어 지금은 ${aiName()}를 씁니다.`
+        : aiReady() ? `지금 ${aiName()}(${aiModelLabel()})를 씁니다.` : '아래에 고른 공급자의 API 키를 넣으세요.';
+    };
+    provider.addEventListener('change', () => {
+      setAiProvider(provider.value);
+      show('settings');
+    });
+    syncProvider();
+    refreshers.push(syncProvider);
+
+    // Claude
+    const cKey = h('input', { type: 'password', value: claudeSettings.key, placeholder: 'sk-ant-…', autocomplete: 'off', spellcheck: false, 'aria-label': 'Claude API 키' });
+    const cShow = h('button.small', { onclick: () => { cKey.type = cKey.type === 'password' ? 'text' : 'password'; } }, '보기');
+    const cRemember = h('input', { type: 'checkbox', checked: claudeSettings.remember });
+    const cModel = h('select', { 'aria-label': 'Claude 모델' }, CLAUDE_MODELS.map((m) => h('option', { value: m.id }, m.label)));
+    cModel.value = claudeSettings.model;
+    const cStatus = h('div.note');
+    const cSave = () => {
+      saveClaudeSettings({ key: cKey.value, model: cModel.value, remember: cRemember.checked });
+      cStatus.textContent = cKey.value.trim() ? (cRemember.checked ? '저장했습니다 (이 브라우저에 기억)' : '저장했습니다 (이 탭을 닫으면 지워짐)') : '키를 지웠습니다';
+    };
+    const cCheck = async () => {
+      cSave();
+      if (!claudeSettings.key) return;
+      cStatus.textContent = '연결을 확인하는 중…';
+      try {
+        const name = await checkClaude(claudeSettings.key, claudeSettings.model);
+        cStatus.textContent = `연결됐습니다: ${name}`;
+      } catch (err) {
+        cStatus.textContent = `실패: ${err.message || err}`;
+      }
+    };
+    cModel.addEventListener('change', cSave);
+    cRemember.addEventListener('change', cSave);
+    const claudeCard = h('div.ai-card',
+      h('b', 'Claude 연결'),
+      h('label.ai-field', h('span', 'Claude API 키'), h('div.inline', cKey, cShow)),
+      h('label.inline', cRemember, '이 브라우저에 기억하기 (끄면 탭을 닫을 때 지워짐)'),
+      h('div.inline', h('button.primary', { onclick: cCheck }, '저장하고 연결 확인'), h('button', { onclick: () => { cKey.value = ''; cSave(); } }, '키 지우기')),
+      h('label.ai-field', h('span', '모델'), cModel),
+      cStatus,
+      claudeHint(),
+      h('div.note', 'Claude는 그림을 그리거나 소리를 받아 적지 못합니다. 자동 자막은 이 브라우저 안의 Whisper(또는 Gemini 키)로, 사진의 생성형 채우기·이미지 생성은 Gemini 키로 합니다.'));
+
+    // Gemini
     const key = h('input', { type: 'password', value: geminiSettings.key, placeholder: 'AIza…', autocomplete: 'off', spellcheck: false, 'aria-label': 'Gemini API 키' });
     const showKey = h('button.small', { onclick: () => { key.type = key.type === 'password' ? 'text' : 'password'; } }, '보기');
     const remember = h('input', { type: 'checkbox', checked: geminiSettings.remember });
@@ -462,6 +521,15 @@ export function createAiPanel() {
     };
     model.addEventListener('change', save);
     remember.addEventListener('change', save);
+    const geminiCard = h('div.ai-card',
+      h('b', 'Gemini 연결'),
+      h('label.ai-field', h('span', 'Gemini API 키'), h('div.inline', key, showKey)),
+      h('label.inline', remember, '이 브라우저에 기억하기 (끄면 탭을 닫을 때 지워짐)'),
+      h('div.inline', h('button.primary', { onclick: load }, '저장하고 연결 확인'), h('button', { onclick: () => { key.value = ''; save(); } }, '키 지우기')),
+      h('label.ai-field', h('span', '모델'), model),
+      status,
+      geminiHint(),
+      ...(aiSettings.provider === 'claude' ? [h('div.note', 'Claude를 쓸 때도 Gemini 키를 넣어 두면 Gemini 자동 자막과 사진의 생성형 AI(채우기·확장·이미지·배경)를 쓸 수 있습니다.')] : []));
     // scene snapshots
     const scenes = h('select', { 'aria-label': '장면 사진 보내기' },
       [['off', '보내지 않기'], ['auto', '전체 편집할 때만 (권장)'], ['always', '전체 편집 + 도우미 대화마다']].map(([v, t]) => h('option', { value: v }, t)));
@@ -475,20 +543,17 @@ export function createAiPanel() {
       every.disabled = scenes.value === 'off';
       sceneInfo.textContent = scenes.value === 'off'
         ? 'AI는 화면을 보지 못하고 자막 글자로만 판단합니다.'
-        : `지금 타임라인이면 사진 ${n}장(한 장에 384px 이하 JPEG)을 보냅니다. 영상이 길면 최대 ${MAX_SCENES}장이 되도록 간격이 넓어집니다. 사진이 많을수록 정확해지지만 사용량(요금·무료 한도)이 늘고, 요청 한 번에 여러 차례 주고받으면 그때마다 다시 보냅니다.`;
+        : `지금 타임라인이면 사진 ${n}장(한 장에 384px 이하 JPEG)을 보냅니다. 영상이 길면 최대 ${maxScenes()}장이 되도록 간격이 넓어집니다. 사진이 많을수록 정확해지지만 사용량(요금·무료 한도)이 늘고, 요청 한 번에 여러 차례 주고받으면 그때마다 다시 보냅니다.`;
     };
     scenes.addEventListener('change', syncScenes);
     every.addEventListener('change', syncScenes);
     syncScenes();
     return [
       h('div.ai-card',
-        h('b', 'Gemini 연결'),
-        h('label.ai-field', h('span', 'API 키'), h('div.inline', key, showKey)),
-        h('label.inline', remember, '이 브라우저에 기억하기 (끄면 탭을 닫을 때 지워짐)'),
-        h('div.inline', h('button.primary', { onclick: load }, '저장하고 연결 확인'), h('button', { onclick: () => { key.value = ''; save(); } }, '키 지우기')),
-        h('label.ai-field', h('span', '모델'), model),
-        status,
-        keyHint()),
+        h('b', 'AI 공급자'),
+        h('label.ai-field', h('span', '공급자'), provider),
+        providerNote),
+      ...(aiSettings.provider === 'claude' ? [claudeCard, geminiCard] : [geminiCard, claudeCard]),
       h('div.ai-card',
         h('b', 'AI가 영상 화면 보기 (장면 사진)'),
         h('div.note', '몇 초마다 타임라인 화면을 작은 사진으로 찍어 시간과 함께 보냅니다. 말이 없는 장면도 보고 고르고(예: "고양이 나오는 장면만"), 흔들리거나 어두운 부분을 빼고, 화면에 맞는 제목을 붙일 수 있습니다. 시간 정확도는 사진 간격 정도(1~2초)입니다.'),
@@ -500,10 +565,10 @@ export function createAiPanel() {
         h('ul.ai-list',
           h('li', 'AI 도우미·전체 편집: 타임라인 정보(트랙, 클립 이름·시간, 자막·글자 내용, 마커)와 요청 글.'),
           h('li', '장면 사진을 켜면: 몇 초마다 찍은 영상 화면(작은 JPEG). 끄면 화면은 보내지 않습니다.'),
-          h('li', 'Gemini 자동 자막: 섞인 소리(오디오).'),
-          h('li', '키와 요청은 이 브라우저에서 Google(generativelanguage.googleapis.com)로 바로 갑니다. 이 편집기에는 따로 서버가 없습니다.')),
-        h('div.note.warn', 'Gemini API 약관상 무료 등급에서 보낸 내용은 Google이 서비스 개선에 쓰고 사람이 검토할 수 있다고 되어 있습니다(약관은 바뀔 수 있으니 원문을 확인하세요). 민감한 영상에는 주의하세요. 키가 기억된 브라우저를 쓰는 사람은 누구나 키를 쓸 수 있습니다.'),
-        h('div.note', 'claude.ai 아티팩트 보기 화면에서는 외부 연결이 막혀 Gemini를 쓸 수 없습니다. GitHub Pages 주소나 내 컴퓨터에서 여세요.')),
+          h('li', 'Gemini 자동 자막: 섞인 소리(오디오). Gemini 키가 있을 때만이고, Claude로는 소리를 보내지 않습니다.'),
+          h('li', '키와 요청은 이 브라우저에서 고른 공급자로 바로 갑니다: Claude는 Anthropic(api.anthropic.com), Gemini는 Google(generativelanguage.googleapis.com). 어느 쪽이든 보내는 내용은 같습니다. 이 편집기에는 따로 서버가 없습니다.')),
+        h('div.note.warn', 'Gemini API 약관상 무료 등급에서 보낸 내용은 Google이 서비스 개선에 쓰고 사람이 검토할 수 있다고 되어 있습니다. Claude API는 사용한 만큼 요금이 나오고, Anthropic은 API로 보낸 내용을 기본적으로 모델 학습에 쓰지 않는다고 밝히고 있습니다. 약관은 바뀔 수 있으니 원문을 확인하세요. 민감한 영상에는 주의하세요. 키가 기억된 브라우저를 쓰는 사람은 누구나 키를 쓸 수 있습니다.'),
+        h('div.note', 'claude.ai 아티팩트 보기 화면에서는 외부 연결이 막혀 Claude도 Gemini도 쓸 수 없습니다. GitHub Pages 주소나 내 컴퓨터에서 여세요.')),
     ];
   }
 

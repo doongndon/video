@@ -138,8 +138,8 @@ export function installTaskbar(P) {
     showMenu(typeof items === 'function' ? items() : items, r.left, r.bottom + 4);
   }, { title: label });
   const needKey = () => {
-    if (P.photoAI?.hasKey?.()) return true;
-    toast('생성형 AI에는 Gemini API 키가 필요합니다 (AI 패널 ▸ 설정)');
+    if (P.photoAI?.hasGeminiKey?.()) return true;
+    toast(P.photoAI?.needGeminiMessage || '생성형 AI에는 Gemini API 키가 필요합니다 (AI 패널 ▸ 설정)');
     P.showPanel('ai');
     return false;
   };

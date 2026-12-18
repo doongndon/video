@@ -1,8 +1,9 @@
 // "AI 전체 편집": one request that edits the whole sequence — aspect ratio, silence cuts, captions,
-// a Gemini pass that reads the captions (trims to a target length, opening title, emphasis
-// titles, stickers, caption fixes, chapter markers), then transitions, colour filter, caption
-// style and background-music ducking. Without a Gemini key the creative pass falls back to simple
-// rules. Everything ends up as one undo step.
+// an AI pass (Claude or Gemini) that reads the captions (trims to a target length, opening title,
+// emphasis titles, stickers, caption fixes, chapter markers), then transitions, colour filter,
+// caption style and background-music ducking. Without a key the creative pass falls back to simple
+// rules. Speech recognition uses Gemini when there is a Gemini key, else Whisper in the browser.
+// Everything ends up as one undo step.
 
 import { store } from './store.js';
 import * as edit from './edit.js';
@@ -12,7 +13,7 @@ import {
   applyFilter, applyTextStyle, applyAnimation, setAspect, setPip, cutSilence, soundIntervals, FILTERS,
 } from './features.js';
 import { transcribeSequence, createCaptionTrack, stripSoundTags, splitCues } from './captions.js';
-import { geminiSettings, runAssistant, transcribeWithGemini, AI_TOOLS } from './ai.js';
+import { geminiSettings, runAssistant, transcribeWithGemini, AI_TOOLS, aiReady, aiName } from './ai.js';
 
 export const AUTO_STYLES = [
   { id: 'vlog', name: '브이로그', desc: '따뜻한 색감 · 부드러운 전환 · 손글씨 제목', filter: 'warm', caption: 'subtitle', title: 'note', titleAnim: 'slideUp', transition: 'crossDissolve', stickers: false },
@@ -26,7 +27,7 @@ export const AUTO_STEPS = [
   ['aspect', '화면 비율 맞추기', '스타일에 정해진 비율이 있을 때(쇼츠는 9:16)'],
   ['silence', '말 없는 구간 잘라내기', '조용한 부분을 잘라 붙입니다 (점프 컷)'],
   ['captions', '자막 만들기', '자막이 없으면 음성 인식으로 만듭니다'],
-  ['ai', 'AI 내용 편집', '자막을 읽고 길이 맞추기·제목·강조 문구·스티커·맞춤법 (Gemini 키 필요)'],
+  ['ai', 'AI 내용 편집', '자막을 읽고 길이 맞추기·제목·강조 문구·스티커·맞춤법 (Claude 또는 Gemini 키 필요)'],
   ['transitions', '전환 효과', '컷 사이에 스타일에 맞는 전환'],
   ['filter', '색 필터', '스타일에 맞는 색감'],
   ['captionStyle', '자막 꾸미기', '스타일에 맞는 자막 모양'],
@@ -179,7 +180,7 @@ export async function runAutoEdit(opts, { onStep = () => {}, signal } = {}) {
 
     await step('ai', async () => {
       const hasCaptions = !!captionTrackId(store.seq);
-      if (geminiSettings.key) {
+      if (aiReady()) {
         const musicTracks = [...new Set(audioRoles(store.seq).music.map((c) => c.trackId))];
         const hasScenes = geminiSettings.scenes !== 'off';
         const res = await runAssistant(buildPrompt(style, opts, { hasCaptions, hasScenes }), {
@@ -191,11 +192,11 @@ export async function runAutoEdit(opts, { onStep = () => {}, signal } = {}) {
           onEvent: (ev) => onStep('ai', 'run', ev.error ? `${ev.label} 실패: ${ev.error}` : `${ev.label} 완료${ev.summary ? ` — ${ev.summary}` : ''}`),
         });
         aiText = res.text;
-        return `Gemini가 편집 ${res.edits}번을 했습니다`;
+        return `${aiName()}가 편집 ${res.edits}번을 했습니다`;
       }
       // no key: an opening title from the project name, nothing that needs understanding the content
       const name = store.project.name && !/제목 없는/.test(store.project.name) ? store.project.name : '';
-      if (!opts.title || !name) return { skipped: true, text: 'Gemini 키가 없어 내용 편집은 건너뜁니다(설정에서 키를 넣으면 됩니다)' };
+      if (!opts.title || !name) return { skipped: true, text: 'AI 키가 없어 내용 편집은 건너뜁니다(설정에서 Claude 또는 Gemini 키를 넣으면 됩니다)' };
       AI_TOOLS.find((t) => t.name === 'add_title').run({ text: name.slice(0, 20), start: 0, end: 3, position: style.aspect === '9:16' ? 'top' : 'center', style_id: style.title, animation_in: style.titleAnim });
       return '키가 없어 프로젝트 이름으로 오프닝 제목만 넣었습니다';
     });

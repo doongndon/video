@@ -548,9 +548,9 @@ function videoMenus() {
     ]),
     'AI': () => base([
       { label: 'AI로 전체 편집하기…', action: () => c.ai('auto') },
-      { label: 'AI 편집 도우미 (Gemini)…', action: () => c.ai('chat') },
+      { label: 'AI 편집 도우미 (Claude·Gemini)…', action: () => c.ai('chat') },
       { label: '대본으로 편집 (자막 고치기·줄 잘라내기)', action: () => c.ai('script') },
-      { label: 'Gemini API 키 설정…', action: () => c.ai('settings') },
+      { label: 'AI 설정 (Claude·Gemini 키)…', action: () => c.ai('settings') },
       '-',
       { label: '자동 캡션 만들기 (음성 인식)…', action: c.autoCaptions },
       { label: '무음 구간 자동 삭제 (점프 컷)…', action: c.silenceCut },

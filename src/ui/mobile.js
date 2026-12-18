@@ -25,7 +25,7 @@ const SHEET_PANELS = {
   'pg-bottom-left': ['project', 'effects', 'markers', 'history', 'lumetri'],
 };
 const PANEL_NAMES = {
-  source: '소스', effectControls: '조정 (효과 컨트롤)', quick: '빠른 편집', ai: 'AI 편집 (Gemini)', mixer: '오디오 트랙 믹서', clipMixer: '오디오 클립 믹서', scopes: 'Lumetri 범위', multicam: '멀티캠',
+  source: '소스', effectControls: '조정 (효과 컨트롤)', quick: '빠른 편집', ai: 'AI 편집 (Claude·Gemini)', mixer: '오디오 트랙 믹서', clipMixer: '오디오 클립 믹서', scopes: 'Lumetri 범위', multicam: '멀티캠',
   project: '미디어', effects: '효과', markers: '마커', history: '작업 내역', lumetri: 'Lumetri 색상',
 };
 

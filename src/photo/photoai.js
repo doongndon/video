@@ -1,20 +1,24 @@
-// AI editing in the photo editor with Google Gemini, using the same key as the video editor's AI
-// tab. The browser talks to Google directly. What is sent: a small JPEG of the picture (at most
-// 768 px) and, for the assistant, a short list of the layers; for generative fill, the part of the
-// picture around the selection.
+// AI editing in the photo editor with Claude (Anthropic) or Google Gemini, using the same keys and
+// provider as the video editor's AI tab. The browser talks to Anthropic or Google directly. What
+// is sent: a small JPEG of the picture (at most 768 px) and, for the assistant, a short list of the
+// layers; for generative fill (Gemini only), the part of the picture around the selection.
 //
-//  - Auto enhance: Gemini looks at the picture and picks Camera Raw style settings (plus a look and
+//  - Auto enhance: the AI looks at the picture and picks Camera Raw style settings (plus a look and
 //    sharpening, optionally straightening and a crop); they are applied to a new layer. Without a
 //    key the settings come from the picture's own histogram instead.
-//  - Assistant: a request in plain Korean; Gemini edits with the photo editor's tools.
+//  - Assistant: a request in plain Korean; the AI edits with the photo editor's tools.
 //  - Generative fill, Generative Expand (crop past the canvas), Generate Image and Generate
-//    Background: an image-capable Gemini model paints, the result comes back as a new layer.
+//    Background: an image-capable Gemini model paints (Claude cannot draw, so these need a Gemini
+//    key whatever the provider); the result comes back as a new layer.
 // Every request is one undo step.
 
 import { h, clamp } from '../util.js';
 import { toast, openModal } from '../ui/common.js';
 import { icon } from '../ui/icons.js';
-import { geminiSettings, saveGeminiSettings, generate, generateWith, listGeminiModels, listAllGeminiModels, API_KEY_PAGE } from '../ai.js';
+import {
+  geminiSettings, saveGeminiSettings, generate, generateWith, listGeminiModels, listAllGeminiModels, API_KEY_PAGE,
+  claudeSettings, saveClaudeSettings, aiSettings, setAiProvider, aiReady, aiName, CLAUDE_MODELS, CLAUDE_KEY_PAGE, NEED_GEMINI_IMAGE,
+} from '../ai.js';
 import { makeCanvas, newLayer } from './doc.js';
 import { FILTERS, ADJUSTMENTS, applyFilter, applyAdjustment, defaultParams, defaultFilterParams } from './adjust.js';
 import { applyToLayer } from './pdialogs.js';
@@ -255,7 +259,8 @@ async function askEnhance(P, style, signal) {
     contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: jpegB64(P.composite()) } }, { text: `이 사진을 "${styleName}" 스타일로 보정할 값을 JSON으로 주세요.` }] }],
     generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: ENHANCE_SCHEMA() },
   };
-  const d = await generate(body, signal);
+  // a quick look at one picture: low effort is enough
+  const d = await generate(body, signal, { effort: 'low' });
   return parseJson(textOf(firstCandidate(d).content));
 }
 
@@ -591,7 +596,7 @@ export async function runPhotoAssistant(P, prompt, { history = [], onEvent = () 
   const startDoc = P.doc;
   return oneStep(P, `AI 편집: ${prompt.slice(0, 24)}`, async () => {
     for (let round = 0; round < maxRounds; round++) {
-      const d = await generate({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: decl, generationConfig: { temperature: 0.2 } }, signal);
+      const d = await generate({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: decl, generationConfig: { temperature: 0.2 } }, signal, { effort: 'medium' });
       if (P.doc !== startDoc) throw new Error(DOC_CHANGED);
       const cand = firstCandidate(d);
       contents.push(cand.content);
@@ -626,6 +631,7 @@ export async function runPhotoAssistant(P, prompt, { history = [], onEvent = () 
 
 /** The image-capable Gemini model to use, or null. */
 async function imageModel(signal) {
+  if (!geminiSettings.key) throw new Error(NEED_GEMINI_IMAGE);
   const ids = await listAllGeminiModels(signal);
   const img = ids.filter((id) => /image/.test(id) && !/imagen/.test(id));
   const rank = (id) => (/2\.5-flash-image(?!-preview)/.test(id) ? 4 : /flash-image/.test(id) ? 3 : /image-generation/.test(id) ? 2 : 1);
@@ -885,7 +891,7 @@ export async function generateBackground(P, prompt, signal) {
  */
 export function generativeDialog(P, { title, label = '무엇을 만들까요?', placeholder = '', note = '', optional = false, run }) {
   if (!geminiSettings.key) {
-    toast('Gemini API 키가 필요합니다 (AI 패널 ▸ 설정)');
+    toast(NEED_GEMINI_IMAGE);
     P.showPanel('ai');
     return;
   }
@@ -953,33 +959,71 @@ export function buildAiPanel(P) {
     return true;
   };
   const needKey = () => {
+    if (!aiReady()) {
+      toast('Claude 또는 Gemini API 키를 먼저 넣으세요 (아래 설정)');
+      keyForm.hidden = false;
+      return false;
+    }
+    return true;
+  };
+  const needGeminiKey = () => {
     if (!geminiSettings.key) {
-      toast('Gemini API 키를 먼저 넣으세요 (아래 설정)');
+      toast(NEED_GEMINI_IMAGE);
+      if (aiSettings.provider !== 'gemini') keyFor = 'gemini';
+      renderKey();
       keyForm.hidden = false;
       return false;
     }
     return true;
   };
 
-  // key / model
-  const keyIn = h('input', { type: 'password', placeholder: 'Gemini API 키', autocomplete: 'off', 'aria-label': 'Gemini API 키' });
-  const remember = h('input', { type: 'checkbox', checked: geminiSettings.remember });
-  const modelSel = h('select', { 'aria-label': 'Gemini 모델' });
+  // provider, key and model (the same settings as the video editor's AI tab)
+  const provSel = h('select', { 'aria-label': 'AI 공급자' }, h('option', { value: 'claude' }, 'Claude (Anthropic)'), h('option', { value: 'gemini' }, 'Gemini (Google)'));
+  // which key the form edits (starts with the chosen provider)
+  let keyFor = aiSettings.provider;
+  provSel.addEventListener('change', () => {
+    setAiProvider(provSel.value);
+    keyFor = provSel.value;
+    renderKey();
+  });
+  const keyIn = h('input', { type: 'password', autocomplete: 'off', 'aria-label': 'API 키' });
+  const remember = h('input', { type: 'checkbox' });
+  const modelSel = h('select', { 'aria-label': 'AI 모델' });
+  const keyLink = h('a', { target: '_blank', rel: 'noopener' });
   const fillModels = (list) => {
-    modelSel.replaceChildren(h('option', { value: '' }, '자동 (가장 좋은 모델)'), ...list.map((m) => h('option', { value: m.id }, m.label)));
-    modelSel.value = geminiSettings.model || '';
+    if (keyFor === 'claude') {
+      modelSel.replaceChildren(...CLAUDE_MODELS.map((m) => h('option', { value: m.id }, m.label)));
+      modelSel.value = claudeSettings.model;
+    } else {
+      modelSel.replaceChildren(h('option', { value: '' }, '자동 (가장 좋은 모델)'), ...list.map((m) => h('option', { value: m.id }, m.label)));
+      modelSel.value = geminiSettings.model || '';
+    }
   };
-  fillModels(geminiSettings.models || []);
-  modelSel.addEventListener('change', () => saveGeminiSettings({ model: modelSel.value }));
+  modelSel.addEventListener('change', () => (keyFor === 'claude' ? saveClaudeSettings({ model: modelSel.value }) : saveGeminiSettings({ model: modelSel.value })));
   // shown only while a key is saved (renderKey keeps it in step)
-  const clearKey = h('button.small', { onclick: () => { saveGeminiSettings({ key: '', remember: false }); renderKey(); } }, '키 지우기');
+  const clearKey = h('button.small', {
+    onclick: () => {
+      if (keyFor === 'claude') saveClaudeSettings({ key: '', remember: false });
+      else saveGeminiSettings({ key: '', remember: false });
+      renderKey();
+    },
+  }, '키 지우기');
+  const keyNote = h('span');
   const keyForm = h('div.ph-aikey', { hidden: true },
-    h('p.ph-ainote', '영상 편집의 AI 탭과 같은 키를 씁니다. ', h('a', { href: API_KEY_PAGE, target: '_blank', rel: 'noopener' }, 'Google AI Studio에서 키 받기')),
+    h('label.ph-airow', h('span', '공급자'), provSel),
+    h('p.ph-ainote', keyNote, keyLink),
     keyIn,
     h('label.ph-aichk', remember, ' 이 브라우저에 기억하기'),
     h('div.ph-airow',
       h('button.small.primary', {
         onclick: async () => {
+          if (keyFor === 'claude') {
+            saveClaudeSettings({ key: keyIn.value, remember: remember.checked });
+            keyIn.value = '';
+            renderKey();
+            toast('키를 저장했습니다');
+            return;
+          }
           saveGeminiSettings({ key: keyIn.value, remember: remember.checked });
           keyIn.value = '';
           renderKey();
@@ -995,10 +1039,21 @@ export function buildAiPanel(P) {
     h('label.ph-airow', h('span', '모델'), modelSel));
   const keyState = h('div.ph-airow.ph-aikeystate');
   const renderKey = () => {
-    clearKey.hidden = !geminiSettings.key;
+    const claude = keyFor === 'claude';
+    const has = claude ? claudeSettings.key : geminiSettings.key;
+    provSel.value = aiSettings.provider;
+    keyIn.placeholder = claude ? `Claude API 키${has ? ' (저장됨)' : ''}` : `Gemini API 키${has ? ' (저장됨)' : ''}`;
+    remember.checked = claude ? claudeSettings.remember : geminiSettings.remember;
+    keyNote.textContent = `${claude ? 'Claude' : 'Gemini'} 키 · 영상 편집의 AI 탭과 같은 키를 씁니다. `;
+    keyLink.href = claude ? CLAUDE_KEY_PAGE : API_KEY_PAGE;
+    keyLink.textContent = claude ? 'Anthropic 콘솔에서 키 받기' : 'Google AI Studio에서 키 받기';
+    fillModels(geminiSettings.models || []);
+    clearKey.hidden = !has;
+    const other = claude ? 'gemini' : 'claude';
     keyState.replaceChildren(
-      h('span', geminiSettings.key ? 'Gemini 연결됨' : 'Gemini 키 없음 (키 없이도 자동 보정은 됩니다)'),
-      h('button.small', { onclick: () => { keyForm.hidden = !keyForm.hidden; } }, '설정'));
+      h('span', aiReady() ? `${aiName()} 연결됨` : 'AI 키 없음 (키 없이도 자동 보정은 됩니다)'),
+      h('button.small', { onclick: () => { keyForm.hidden = !keyForm.hidden; } }, '설정'),
+      h('button.small', { onclick: () => { keyFor = other; renderKey(); keyForm.hidden = false; }, title: `${other === 'claude' ? 'Claude' : 'Gemini'} 키 넣기` }, other === 'claude' ? 'Claude 키' : 'Gemini 키'));
   };
   renderKey();
 
@@ -1020,7 +1075,7 @@ export function buildAiPanel(P) {
     if (!needDoc() || busy) return;
     if (useAi && !needKey()) return;
     const ctrl = new AbortController();
-    setBusy(ctrl, useAi ? 'Gemini가 사진을 보는 중…' : '계산하는 중…');
+    setBusy(ctrl, useAi ? `${aiName()}가 사진을 보는 중…` : '계산하는 중…');
     try {
       const doc = P.doc;
       const raw = useAi ? await askEnhance(P, style, ctrl.signal) : heuristicSettings(P.composite(), style);
@@ -1052,7 +1107,7 @@ export function buildAiPanel(P) {
     ask.value = '';
     say('me', q);
     const ctrl = new AbortController();
-    setBusy(ctrl, 'Gemini가 사진을 보고 생각하는 중…');
+    setBusy(ctrl, `${aiName()}가 사진을 보고 생각하는 중…`);
     try {
       const r = await runPhotoAssistant(P, q, {
         history,
@@ -1080,7 +1135,7 @@ export function buildAiPanel(P) {
   const genIn = h('input', { type: 'text', placeholder: '무엇을 그릴까요? (채우기는 비우면 주변처럼 지우기)', 'aria-label': '생성형 AI 설명' });
   genIn.addEventListener('keydown', (e) => e.stopPropagation());
   const runGen = async (kind) => {
-    if (!needDoc() || !needKey() || busy) return;
+    if (!needDoc() || !needGeminiKey() || busy) return;
     const ctrl = new AbortController();
     setBusy(ctrl, 'Gemini 이미지 모델이 그리는 중… (수십 초 걸릴 수 있어요)');
     try {
@@ -1105,7 +1160,7 @@ export function buildAiPanel(P) {
     h('label.ph-aichk', asLayer, ' 새 레이어로 (원본 보존)'),
     h('label.ph-aichk', allowStraighten, ' 기울어진 수평 바로잡기'),
     h('label.ph-aichk', allowCrop, ' 구도에 맞게 자르기 (AI)'),
-    h('div.ph-airow', h('button.primary.small', { 'data-ai': '1', onclick: () => runEnhance(true) }, icon('ai', 13), ' AI 자동 보정'), h('button.small', { 'data-ai': '1', onclick: () => runEnhance(false), title: 'Gemini 없이 사진의 히스토그램으로 계산' }, '키 없이 자동 보정')),
+    h('div.ph-airow', h('button.primary.small', { 'data-ai': '1', onclick: () => runEnhance(true) }, icon('ai', 13), ' AI 자동 보정'), h('button.small', { 'data-ai': '1', onclick: () => runEnhance(false), title: 'AI 없이 사진의 히스토그램으로 계산' }, '키 없이 자동 보정')),
     result,
     h('h4.ph-aih', 'AI 편집 도우미'),
     log,
@@ -1114,14 +1169,14 @@ export function buildAiPanel(P) {
     h('div.ph-airow', h('button.primary.small', { 'data-ai': '1', onclick: () => send() }, '보내기'), stopBtn),
     status,
     h('h4.ph-aih', '생성형 AI (Gemini 이미지 모델)'),
-    h('p.ph-ainote', '채우기: 선택한 곳을 다시 그림 · 확장: 자르기 도구(C)로 상자를 캔버스 밖까지 넓힌 만큼 그림을 이어 그림 (상자가 없으면 사방 25%) · 이미지: 설명으로 새 그림 · 배경: 배경을 지운 피사체 레이어 뒤에 새 배경. 키에 이미지 생성 모델이 있어야 하고, 실제 서버로는 시험하지 못했어요.'),
+    h('p.ph-ainote', 'Claude는 그림을 그리지 못해 이 기능들은 공급자와 상관없이 Gemini 키가 있어야 합니다. 채우기: 선택한 곳을 다시 그림 · 확장: 자르기 도구(C)로 상자를 캔버스 밖까지 넓힌 만큼 그림을 이어 그림 (상자가 없으면 사방 25%) · 이미지: 설명으로 새 그림 · 배경: 배경을 지운 피사체 레이어 뒤에 새 배경. 키에 이미지 생성 모델이 있어야 하고, 실제 서버로는 시험하지 못했어요.'),
     genIn,
     h('div.ph-airow',
       h('button.small', { 'data-ai': '1', onclick: () => runGen('fill'), title: '선택 영역을 다시 그립니다' }, '생성형 채우기'),
       h('button.small', { 'data-ai': '1', onclick: () => runGen('expand'), title: '캔버스를 넓히고 새 부분을 그립니다' }, '생성형 확장'),
       h('button.small', { 'data-ai': '1', onclick: () => runGen('image'), title: '설명으로 새 그림을 새 레이어로' }, '이미지 생성'),
       h('button.small', { 'data-ai': '1', onclick: () => runGen('background'), title: '피사체 레이어 뒤에 새 배경' }, '배경 생성')),
-    h('p.ph-ainote', '보내는 것: 작게 줄인 사진(최대 768px, 생성형 기능은 최대 1024px PNG)과 레이어 이름 목록. 모든 AI 편집은 실행 취소 한 번으로 되돌릴 수 있어요.'));
+    h('p.ph-ainote', '보내는 것: 작게 줄인 사진(최대 768px, 생성형 기능은 최대 1024px PNG)과 레이어 이름 목록. 고른 공급자(Claude는 Anthropic, Gemini는 Google)로 바로 갑니다. 모든 AI 편집은 실행 취소 한 번으로 되돌릴 수 있어요.'));
   return el;
 }
 
@@ -1174,7 +1229,8 @@ export function installPhotoAI(P) {
   };
   P.photoAI = {
     runPhotoAssistant: (q, o) => runPhotoAssistant(P, q, o), generativeFill: (q, s) => generativeFill(P, q, s), generativeExpand: (r, q, s) => generativeExpand(P, r, q, s),
-    generateImage: (q, s) => generateImage(P, q, s), generateBackground: (q, s) => generateBackground(P, q, s), heuristicSettings, cleanSettings, hasKey: () => !!geminiSettings.key,
+    generateImage: (q, s) => generateImage(P, q, s), generateBackground: (q, s) => generateBackground(P, q, s), heuristicSettings, cleanSettings,
+    hasKey: aiReady, hasGeminiKey: () => !!geminiSettings.key, needGeminiMessage: NEED_GEMINI_IMAGE,
   };
   P.aiMenu = () => [
     { label: 'AI 자동 보정…', disabled: !P.doc, action: () => P.showPanel('ai') },
@@ -1186,8 +1242,8 @@ export function installPhotoAI(P) {
     { label: '이미지 생성…', disabled: !P.doc, action: () => C.generateImage() },
     { label: '배경 생성… (배경을 지운 레이어 뒤에)', disabled: !P.doc, action: () => C.generateBackground() },
     '-',
-    { label: 'AI 설정 (Gemini 키)…', action: () => P.showPanel('ai') },
-    { label: 'AI가 보내는 정보', action: () => openModal({ title: '사진 AI가 보내는 정보', body: h('div', h('p', 'AI 자동 보정과 AI 편집 도우미는 지금 사진을 최대 768px JPEG로 줄여 Google Gemini로 보내고, 도우미는 레이어 이름과 종류 목록도 함께 보냅니다. 생성형 채우기·확장·배경 생성은 그릴 곳 주변 사진을 최대 1024px PNG로, 이미지 생성은 설명 글만 보냅니다.'), h('p', '키는 이 브라우저에만 저장되며(기억하기를 끄면 탭을 닫을 때까지만), Montage 서버는 없습니다. "키 없이 자동 보정"은 아무것도 보내지 않습니다.')) }) },
+    { label: 'AI 설정 (Claude·Gemini 키)…', action: () => P.showPanel('ai') },
+    { label: 'AI가 보내는 정보', action: () => openModal({ title: '사진 AI가 보내는 정보', body: h('div', h('p', 'AI 자동 보정과 AI 편집 도우미는 지금 사진을 최대 768px JPEG로 줄여 고른 공급자(Claude는 Anthropic, Gemini는 Google)로 보내고, 도우미는 레이어 이름과 종류 목록도 함께 보냅니다. 생성형 채우기·확장·배경 생성은 그릴 곳 주변 사진을 최대 1024px PNG로, 이미지 생성은 설명 글만 Google Gemini로 보냅니다(Claude는 그림을 그리지 못합니다).'), h('p', '키는 이 브라우저에만 저장되며(기억하기를 끄면 탭을 닫을 때까지만), Montage 서버는 없습니다. "키 없이 자동 보정"은 아무것도 보내지 않습니다.')) }) },
   ];
   // Photoshop's Edit menu has Generative Fill (after Content-Aware Fill) and Generate Image
   P.extendMenus = [...(P.extendMenus || []), () => {

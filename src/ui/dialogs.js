@@ -10,7 +10,7 @@ import { openExportSettings } from './export-dialog.js';
 import { createSyntheticMedia, detectScenes, mediaStatus, getRuntime, audioSyncOffsets, AUDIO_FILE_FORMATS, audioFileFormatSupport, extractAudioFile, importFiles, prepareSoundCapture } from '../media.js';
 import { clipEnd, clipsOnTrack, videoTracks, audioTracks, isTimed, hasSpeedRamp, sourceOut } from '../model.js';
 import { ASR_MODELS, ASR_LANGUAGES, transcribeSequence, createCaptionTrack, stripSoundTags, splitCues } from '../captions.js';
-import { geminiSettings, transcribeWithGemini } from '../ai.js';
+import { geminiSettings, transcribeWithGemini, aiProvider } from '../ai.js';
 import { silentIntervals, cutSilence, detectBeats, addBeatMarkers, createSlideshow, soundIntervals } from '../features.js';
 import { TRANSITIONS } from '../effects.js';
 
@@ -579,7 +579,7 @@ export function openAutoCaptionDialog() {
   }
   const engine = select([
     ['whisper', 'Whisper — 이 브라우저 안에서 (무료)'],
-    ['gemini', `Gemini — 더 정확할 수 있음 (API 키 필요${geminiSettings.key ? '' : ', 아직 없음'})`],
+    ['gemini', `Gemini — 더 정확할 수 있음 (Gemini API 키 필요${geminiSettings.key ? '' : ', 아직 없음'})`],
   ], geminiSettings.key ? 'gemini' : 'whisper');
   const model = select(ASR_MODELS, 'onnx-community/whisper-base');
   const modelRow = formRow('인식 모델', model);
@@ -590,7 +590,10 @@ export function openAutoCaptionDialog() {
   const prog = progressBar();
   const status = note('');
   const whisperNote = note('Whisper 음성 인식 모델을 이 브라우저 안에서 실행합니다. 소리는 외부 서버로 보내지 않지만, 처음 한 번은 인터넷에서 라이브러리와 모델(40~250MB)을 내려받아야 합니다. 짧은 외침이나 음악이 섞인 말은 엉뚱하게 받아 적기 쉽습니다.');
-  const geminiNote = note('섞인 소리를 Google Gemini로 보내 받아 적습니다(3분씩 나눠 보냄). AI ▸ Gemini API 키 설정에서 키를 넣어야 하고, 사용량에 따라 요금이나 무료 한도가 적용됩니다. 시간 위치가 조금 어긋날 수 있습니다.');
+  const noGemini = geminiSettings.key ? '' : aiProvider() === 'claude'
+    ? ' Claude는 소리를 받아 적지 못해 이 엔진은 Gemini 키가 있어야 합니다. 키가 없으면 위의 Whisper(이 브라우저 안에서, 키 없이)를 쓰세요.'
+    : ' 아직 Gemini 키가 없습니다. 키가 없으면 위의 Whisper(이 브라우저 안에서, 키 없이)를 쓰세요.';
+  const geminiNote = note(`섞인 소리를 Google Gemini로 보내 받아 적습니다(3분씩 나눠 보냄). AI ▸ AI 설정에서 Gemini 키를 넣어야 하고, 사용량에 따라 요금이나 무료 한도가 적용됩니다. 시간 위치가 조금 어긋날 수 있습니다.${noGemini}`);
   const syncEngine = () => {
     const g = engine.value === 'gemini';
     modelRow.hidden = g;
@@ -632,7 +635,7 @@ export function openAutoCaptionDialog() {
           try {
             let cues;
             if (engine.value === 'gemini') {
-              if (!geminiSettings.key) throw new Error('Gemini API 키가 없습니다. AI ▸ Gemini API 키 설정에서 넣으세요.');
+              if (!geminiSettings.key) throw new Error('Gemini 음성 인식에는 Gemini API 키가 필요합니다(Claude는 소리를 받아 적지 못합니다). AI ▸ AI 설정에서 Gemini 키를 넣거나, 인식 엔진을 Whisper(키 없이 이 브라우저 안에서)로 바꾸세요.');
               token.controller = new AbortController();
               cues = await transcribeWithGemini({ seq: store.seq, start: r.start, end: r.end, language: language.value, onStatus, signal: token.controller.signal });
             } else {
