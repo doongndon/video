@@ -41,17 +41,19 @@ export function initMobile() {
   // ---------------------------------------------------------------- top bar
   // in photo mode the same bar drives the photo editor
   const photo = () => (appMode.isPhoto() ? appMode.P : null);
-  const undoBtn = h('button.m-icon', { 'aria-label': '실행 취소', title: '실행 취소', onclick: () => (photo() ? photo().undo() : store.undo()) }, icon('undo', 20));
-  const redoBtn = h('button.m-icon', { 'aria-label': '다시 실행', title: '다시 실행', onclick: () => (photo() ? photo().redo() : store.redo()) }, icon('redo', 20));
+  // the photo or motion editor on screen (both have undo / redo / exportDialog)
+  const ed = () => appMode.editor();
+  const undoBtn = h('button.m-icon', { 'aria-label': '실행 취소', title: '실행 취소', onclick: () => (ed() ? ed().undo() : store.undo()) }, icon('undo', 20));
+  const redoBtn = h('button.m-icon', { 'aria-label': '다시 실행', title: '다시 실행', onclick: () => (ed() ? ed().redo() : store.redo()) }, icon('redo', 20));
   const title = h('span.m-title');
-  const modeBtns = [['video', '영상'], ['photo', '사진']].map(([id, label]) => h('button.m-mode', { 'data-mode': id, 'aria-pressed': 'false', onclick: () => setMode(id) }, label));
+  const modeBtns = [['video', '영상'], ['photo', '사진'], ['motion', '모션']].map(([id, label]) => h('button.m-mode', { 'data-mode': id, 'aria-pressed': 'false', onclick: () => setMode(id) }, label));
   const top = h('header.m-top',
     h('button.m-icon', { 'aria-label': '메뉴', title: '메뉴', onclick: openMenuSheet }, icon('menu', 22)),
     h('div.m-modes', { role: 'group', 'aria-label': '편집기 바꾸기' }, modeBtns),
     title, undoBtn, redoBtn,
     // the photo editor's phone help is the 사진 편집 시작하기 page (its 휴대폰과 태블릿 part)
-    h('button.m-icon.m-help', { 'aria-label': '도움말', title: '도움말', onclick: () => (photo() ? openManual('p-start') : c.guide()) }, icon('help', 20)),
-    h('button.primary.m-export', { onclick: () => (photo() ? photo().exportDialog() : c.exportMedia()) }, '내보내기'));
+    h('button.m-icon.m-help', { 'aria-label': '도움말', title: '도움말', onclick: () => (photo() ? openManual('p-start') : appMode.isMotion() ? appMode.M?.guide() : c.guide()) }, icon('help', 20)),
+    h('button.primary.m-export', { onclick: () => (ed() ? ed().exportDialog() : c.exportMedia()) }, '내보내기'));
   app.prepend(top);
 
   // ---------------------------------------------------------------- sheet heads
@@ -347,9 +349,10 @@ export function initMobile() {
   // ---------------------------------------------------------------- state
   const refresh = () => {
     const P = photo();
-    title.textContent = P ? P.doc?.name || '사진 편집' : store.project.name;
-    undoBtn.disabled = P ? !P.doc?.history.undoStack.length : !store.undoStack.length;
-    redoBtn.disabled = P ? !P.doc?.history.redoStack.length : !store.redoStack.length;
+    const M = appMode.isMotion() ? appMode.M : null;
+    title.textContent = P ? P.doc?.name || '사진 편집' : M ? M.title() : store.project.name;
+    undoBtn.disabled = P ? !P.doc?.history.undoStack.length : M ? !M.canUndo() : !store.undoStack.length;
+    redoBtn.disabled = P ? !P.doc?.history.redoStack.length : M ? !M.canRedo() : !store.redoStack.length;
     for (const b of modeBtns) {
       const on = b.dataset.mode === appMode.current;
       b.classList.toggle('on', on);
@@ -358,10 +361,16 @@ export function initMobile() {
     document.body.classList.toggle('m-has-sel', store.selection.clips.size > 0);
   };
   let photoHooked = false;
+  let motionHooked = false;
   appMode.on(() => {
     closeSheet();
     menuSheet?.remove();
     menuSheet = null;
+    if (appMode.M && !motionHooked) {
+      motionHooked = true;
+      appMode.M.on('history', refresh);
+      appMode.M.on('comp', refresh);
+    }
     if (appMode.P && !photoHooked) {
       photoHooked = true;
       appMode.P.on('history', refresh);

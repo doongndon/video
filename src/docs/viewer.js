@@ -4,6 +4,7 @@
 import { h } from '../util.js';
 import { START, VIDEO, AI } from './content-video.js';
 import { PHOTO, HELP } from './content-photo.js';
+import { MOTION } from './content-motion.js';
 import { render, plain } from './render.js';
 import { svg } from './icons.js';
 
@@ -12,6 +13,7 @@ export const GROUPS = [
   { id: 'video', title: '영상 편집', pages: VIDEO },
   { id: 'ai', title: 'AI 편집', pages: AI },
   { id: 'photo', title: '사진 편집', pages: PHOTO },
+  { id: 'motion', title: '모션 (애프터 이펙트 방식)', pages: MOTION },
   { id: 'help', title: '도움', pages: HELP },
 ];
 const PAGES = GROUPS.flatMap((g) => g.pages.map((p) => ({ ...p, group: g })));

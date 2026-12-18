@@ -86,11 +86,11 @@ export function buildFooter(el) {
       h('div',
         h('a.brand', { href: 'index.html' }, h('span.brand-mark', svg('film', 18)), 'Montage'),
         h('p', { style: { margin: '12px 0 0', maxWidth: '24em' } }, '설치 없이 브라우저에서 쓰는 영상·사진 편집기. 가져온 파일은 내 컴퓨터 밖으로 나가지 않아요.')),
-      col('편집기', [['app.html?mode=video', '영상 편집기 열기'], ['app.html?mode=photo', '사진 편집기 열기'], ['video.html', '영상 편집 기능'], ['photo.html', '사진 편집 기능'], ['index.html#download', '앱 받기 (Windows · 안드로이드)']]),
+      col('편집기', [['app.html?mode=video', '영상 편집기 열기'], ['app.html?mode=photo', '사진 편집기 열기'], ['app.html?mode=motion', '모션 편집기 열기 (애프터 이펙트 방식)'], ['video.html', '영상 편집 기능'], ['photo.html', '사진 편집 기능'], ['index.html#download', '앱 받기 (Windows · 안드로이드)']]),
       col('설명서', [['docs.html#intro', '시작하기'], ['docs.html#shortcuts', '단축키 모음'], ['docs.html#faq', '문제 해결'], ['docs.html#limits', '알려진 제한']]),
       col('저장과 기기', [['docs.html#saving', '저장과 불러오기'], ['docs.html#mobile', '휴대폰에서 쓰기'], ['docs.html#ai-start', 'AI 편집 시작하기'], ['docs.html#p-save', '사진 저장과 내보내기']])),
     h('div.foot-legal',
-      h('p', { style: { margin: '0 0 6px' } }, 'Montage는 Premiere Pro와 Photoshop의 작업 방식을 참고해 만든 독립 프로젝트이며 Adobe와 관계가 없습니다. Premiere Pro와 Photoshop은 Adobe의 상표입니다.'),
+      h('p', { style: { margin: '0 0 6px' } }, 'Montage는 Premiere Pro, Photoshop, After Effects의 작업 방식을 참고해 만든 독립 프로젝트이며 Adobe와 관계가 없습니다. Premiere Pro, Photoshop, After Effects는 Adobe의 상표입니다.'),
       h('p', { style: { margin: 0 } }, '함께 쓰는 오픈 소스: mediabunny (MPL-2.0), ag-psd (MIT), transformers.js (Apache-2.0, 자동 자막을 쓸 때 불러옴).'))));
 }
 

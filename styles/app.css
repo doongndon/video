@@ -901,7 +901,7 @@ body:not(.photo-mode):not(.mobile) input[type=range]:not(.fader) { height: 14px;
 
 /* ---------------- header bar: 홈 | 가져오기 | 편집 | 내보내기, the project name in the middle, icons at the right */
 #pr-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: stretch; gap: 8px; height: calc(32px * var(--ui-scale)); padding: 0 6px; background: var(--bg-2); border-bottom: 1px solid var(--gutter); flex-shrink: 0; min-width: 0; }
-body.photo-mode #pr-header, body.mobile #pr-header { display: none; }
+body.photo-mode #pr-header, body.motion-mode #pr-header, body.mobile #pr-header { display: none; }
 #pr-header .hm-modes { display: flex; align-items: stretch; gap: 0; justify-self: start; min-width: 0; }
 #pr-header .hm-mode { background: none; border: none; border-radius: 0; min-height: 0; padding: 0 10px; color: var(--text-faint); font-size: var(--fs); box-shadow: inset 0 -2px 0 transparent; }
 #pr-header .hm-mode:hover { color: var(--text); background: none; }

@@ -159,7 +159,7 @@ label.ph-prow > span:first-child { min-width: calc(76px * var(--ui-scale)); }
 
 /* ---------------------------------------------------------------- phone */
 body.mobile .m-modes { display: inline-flex; flex-shrink: 0; border: 1px solid var(--line-2); border-radius: 17px; overflow: hidden; margin: 0 2px; }
-body.mobile .m-mode { min-height: 32px; height: 32px; padding: 0 11px; border: none; border-radius: 0; background: var(--bg-3); color: var(--text-dim); font-size: 13px; }
+body.mobile .m-mode { min-height: 32px; height: 32px; padding: 0 9px; border: none; border-radius: 0; background: var(--bg-3); color: var(--text-dim); font-size: 13px; }
 body.mobile .m-mode.on { background: var(--accent); color: #fff; font-weight: 700; }
 body.mobile .m-help { display: none; }
 body.mobile.photo-mode .m-bottom, body.mobile.photo-mode .m-add { display: none !important; }

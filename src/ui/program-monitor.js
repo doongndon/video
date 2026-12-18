@@ -2384,7 +2384,7 @@ export function createProgramMonitor() {
 
   // keyboard: monitor-only shortcuts while the Program monitor has focus (before the global ones)
   window.addEventListener('keydown', (e) => {
-    if (store.ui.focusPanel !== 'program' || document.body.classList.contains('photo-mode')) return;
+    if (store.ui.focusPanel !== 'program' || document.body.matches('.photo-mode, .motion-mode')) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) && !['checkbox', 'radio', 'range', 'button', 'color'].includes(t.type)) return;
     if (document.querySelector('.modal-backdrop') || menusOpen()) return;

@@ -155,6 +155,8 @@ function runItem(it) {
 
 /** The photo editor's 도움말 ▸ 바로 가기 키 item (found by name: modules may add Help items). */
 export const photoShortcutsItem = () => (appMode.P?.menus?.['도움말']?.() || []).find((x) => x && x !== '-' && /단축키/.test(x.label || '')) || null;
+/** The same item of the editor on screen (photo or motion). */
+const editorShortcutsItem = () => (appMode.editor()?.menus?.['도움말']?.() || []).find((x) => x && x !== '-' && /단축키/.test(x.label || '')) || null;
 
 const isTyping = (t) => !!t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'
   || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button', 'color'].includes(t.type)));
@@ -177,9 +179,9 @@ export function installKeymap() {
       e.stopImmediatePropagation();
       return;
     }
-    if (document.body.classList.contains('photo-mode')) {
-      // F1 lists the photo editor's shortcuts too (its 도움말 ▸ 바로 가기 키)
-      if (combo === 'F1' && !e.repeat && runItem(photoShortcutsItem())) {
+    if (!appMode.isVideo()) {
+      // F1 lists the photo / motion editor's shortcuts too (its 도움말 ▸ 바로 가기 키)
+      if (combo === 'F1' && !e.repeat && runItem(editorShortcutsItem())) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }

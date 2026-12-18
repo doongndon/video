@@ -33,7 +33,7 @@ export function installShortcuts() {
   });
   window.addEventListener('keydown', (e) => {
     // the photo editor has its own shortcuts
-    if (menusOpen() || document.body.classList.contains('photo-mode')) return;
+    if (menusOpen() || document.body.matches('.photo-mode, .motion-mode')) return;
     if (isTyping(e.target)) return;
     const mod = modKey(e);
     const { shiftKey: shift, altKey: alt } = e;

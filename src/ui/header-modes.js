@@ -32,7 +32,7 @@ const phone = () => document.body.classList.contains('mobile');
 
 export function setHeaderMode(next) {
   if (!['home', 'import', 'edit', 'export'].includes(next)) next = 'edit';
-  if (next !== 'edit' && appMode.isPhoto()) return;
+  if (next !== 'edit' && !appMode.isVideo()) return;
   const prev = mode;
   mode = next;
   document.body.dataset.hmode = next;
@@ -406,7 +406,7 @@ export function initHeaderModes() {
   wsMenu.classList.add('hm-ws-menu');
   const wsName = h('span.hm-ws-name', { onclick: () => openWorkspaceMenu(wsMenu), title: '작업 영역' });
   // Premiere's 빠른 내보내기: a small pop-up under the button (its 내보내기 설정 열기… goes to the full settings)
-  const quickBtn = iconBtn('share', '빠른 내보내기', (b) => (appMode.isPhoto() ? appMode.P?.exportDialog() : openQuickExport(b, { moreSettings: () => c.exportMedia() })), { 'aria-haspopup': 'dialog' });
+  const quickBtn = iconBtn('share', '빠른 내보내기', (b) => (appMode.editor() ? appMode.editor().exportDialog() : openQuickExport(b, { moreSettings: () => c.exportMedia() })), { 'aria-haspopup': 'dialog' });
   const fullBtn = iconBtn('maximize', '전체 화면 (다시 누르거나 Esc로 돌아가기)', toggleFullscreen);
   header = h('header#pr-header', { 'aria-label': '헤더 표시줄' },
     h('nav.hm-modes', { 'aria-label': '모드' }, homeBtn, ...MODES.map(([id, label]) => btn(id, label))),
@@ -453,10 +453,10 @@ export function initHeaderModes() {
   paintTitle();
   paintWs();
   // the photo editor has its own header: leave the pages there
-  appMode.on((m) => { if (m === 'photo' && mode !== 'edit') setHeaderMode('edit'); });
+  appMode.on((m) => { if (m !== 'video' && mode !== 'edit') setHeaderMode('edit'); });
   // Premiere 2022+: 파일 ▸ 내보내기 ▸ 미디어 (Ctrl+M) opens the 내보내기 mode (phones keep the dialog)
   const dialogExport = c.exportMedia;
-  c.exportMedia = () => (phone() || appMode.isPhoto() ? dialogExport() : setHeaderMode('export'));
+  c.exportMedia = () => (phone() || !appMode.isVideo() ? dialogExport() : setHeaderMode('export'));
   c.home = () => setHeaderMode('home');
   c.importMode = () => setHeaderMode('import');
   c.newProject = () => newProjectDialog({ onCreated: (goImport) => setHeaderMode(goImport ? 'import' : 'edit') });

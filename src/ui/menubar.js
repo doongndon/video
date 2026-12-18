@@ -17,7 +17,7 @@ import { duplicateClips } from '../features.js';
 import { installKeymap, openKeyboardShortcuts, customKeyForPath, hasCustomKeys, PANEL_KEYS, photoShortcutsItem } from './keymap.js';
 
 /** Open the manual (loaded the first time), at a page that fits the editor on screen. */
-export const openManual = (id = appMode.isPhoto() ? 'p-start' : null) => import('../docs/viewer.js').then((m) => m.openDocs(id));
+export const openManual = (id = appMode.isPhoto() ? 'p-start' : appMode.isMotion() ? 'm-start' : null) => import('../docs/viewer.js').then((m) => m.openDocs(id));
 
 const mod = isMac ? '⌘' : 'Ctrl+';
 
@@ -594,9 +594,9 @@ export function createMenubar(el) {
   // the video menus, also while the photo editor's menus are on the bar (keyboard shortcuts)
   menubarApi.video = () => menus;
   el.append(h('span.brand', 'Montage'));
-  // 영상 / 사진: the two editors share this bar; each brings its own menus
+  // 영상 / 사진 / 모션: the editors share this bar; each brings its own menus
   // the short label ("영상") shows on the compact bars; " 편집" is spelled out on wider ones
-  const modeBtns = [['video', '영상'], ['photo', '사진']].map(([id, label]) => h('button.mode-btn', { 'data-mode': id, 'aria-pressed': 'false', 'aria-label': `${label} 편집`, title: `${label} 편집기로 바꾸기`, onclick: () => setMode(id) }, label, h('span.mode-sfx', ' 편집')));
+  const modeBtns = [['video', '영상'], ['photo', '사진'], ['motion', '모션']].map(([id, label]) => h('button.mode-btn', { 'data-mode': id, 'aria-pressed': 'false', 'aria-label': `${label} 편집`, title: `${label} 편집기로 바꾸기`, onclick: () => setMode(id) }, label, h('span.mode-sfx', ' 편집')));
   el.append(h('div.mode-switch', { role: 'group', 'aria-label': '편집기 바꾸기' }, modeBtns));
   const menuWrap = h('div.menu-btns', { role: 'menubar' });
   el.append(menuWrap);
@@ -646,7 +646,7 @@ export function createMenubar(el) {
   };
   menubarApi.rebuild = () => {
     menus = orderedMenus(raw);
-    if (!appMode.isPhoto()) {
+    if (appMode.isVideo()) {
       menubarApi.menus = menus;
       renderMenus();
     }
@@ -662,13 +662,14 @@ export function createMenubar(el) {
   const saved = h('span.saved');
   // in the photo editor the same button lists its shortcuts
   const guideLabel = h('span', '시작 가이드');
-  const guideBtn = h('button.guide-btn', { onclick: () => (appMode.isPhoto() ? photoShortcutsItem()?.action?.() : c.guide()), title: '처음 쓰는 분을 위한 안내', 'aria-label': '시작 가이드' }, icon('help', 16), guideLabel);
-  const exportBtn = h('button.primary.export-btn', { onclick: () => (appMode.isPhoto() ? appMode.P.exportDialog() : c.exportMedia()) }, '내보내기');
+  const guideBtn = h('button.guide-btn', { onclick: () => (appMode.isPhoto() ? photoShortcutsItem()?.action?.() : appMode.isMotion() ? appMode.M?.guide() : c.guide()), title: '처음 쓰는 분을 위한 안내', 'aria-label': '시작 가이드' }, icon('help', 16), guideLabel);
+  const exportBtn = h('button.primary.export-btn', { onclick: () => (appMode.editor() ? appMode.editor().exportDialog() : c.exportMedia()) }, '내보내기');
   const docsBtn = h('button.docs-open-btn', { onclick: () => openManual(), title: '모든 기능 설명서', 'aria-label': '설명서' }, icon('book', 16), h('span', '설명서'));
   el.append(h('span.spacer'), name, saved, docsBtn, guideBtn, exportBtn);
   const refresh = () => {
     const P = appMode.isPhoto() ? appMode.P : null;
-    name.textContent = P ? (P.doc ? `${P.doc.name} · ${P.doc.width}×${P.doc.height}` : '사진 편집') : store.project.name;
+    const M = appMode.isMotion() ? appMode.M : null;
+    name.textContent = P ? (P.doc ? `${P.doc.name} · ${P.doc.width}×${P.doc.height}` : '사진 편집') : M ? M.title() : store.project.name;
     name.title = name.textContent;
     guideLabel.textContent = P ? '단축키' : '시작 가이드';
     guideBtn.setAttribute('aria-label', guideLabel.textContent);
@@ -680,10 +681,17 @@ export function createMenubar(el) {
     }
   };
   store.on('change', refresh);
-  store.on('saved', (d) => { if (!appMode.isPhoto()) saved.textContent = `자동 저장됨 ${d.toLocaleTimeString('ko-KR')}`; });
+  store.on('saved', (d) => { if (appMode.isVideo()) saved.textContent = `자동 저장됨 ${d.toLocaleTimeString('ko-KR')}`; });
   let photoHooked = false;
+  let motionHooked = false;
   appMode.on((m) => {
-    menubarApi.menus = m === 'photo' && appMode.P ? appMode.P.menus : menus;
+    menubarApi.menus = m === 'photo' && appMode.P ? appMode.P.menus : m === 'motion' && appMode.M ? appMode.M.menus : menus;
+    if (appMode.M && !motionHooked) {
+      motionHooked = true;
+      appMode.M.on('change', refresh);
+      appMode.M.on('comp', refresh);
+      appMode.M.on('saved', () => { if (appMode.isMotion()) saved.textContent = `자동 저장됨 ${new Date().toLocaleTimeString('ko-KR')}`; });
+    }
     if (appMode.P && !photoHooked) {
       photoHooked = true;
       appMode.P.on('doc', refresh);

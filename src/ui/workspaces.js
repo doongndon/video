@@ -147,7 +147,7 @@ export function workspaceMenuItem() {
 // Alt+Shift+1…9: workspaces in order; Alt+Shift+0: back to the saved layout (Premiere's keys)
 window.addEventListener('keydown', (e) => {
   if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
-  if (document.body.classList.contains('photo-mode') || document.querySelector('.modal-backdrop')) return;
+  if (document.body.matches('.photo-mode, .motion-mode') || document.querySelector('.modal-backdrop')) return;
   const m = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
   if (!m) return;
   const t = e.target;

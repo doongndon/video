@@ -29,7 +29,7 @@ import { initMobile } from './ui/mobile.js';
 import { formatTimecode } from './util.js';
 import { loadSampleProject } from './sample.js';
 import { ensureProjectFonts } from './fonts.js';
-import { appMode, setMode, initialMode, photoEditor } from './mode.js';
+import { appMode, setMode, initialMode, photoEditor, motionEditor } from './mode.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -137,7 +137,7 @@ function installFileDrop() {
     if (hasFiles(e)) e.preventDefault();
   });
   window.addEventListener('dragenter', () => {
-    overlay.textContent = appMode.isPhoto() ? '여기에 놓으면 사진 편집에서 엽니다 (Shift: 새 레이어로)' : '여기에 놓으면 파일을 가져옵니다';
+    overlay.textContent = appMode.isPhoto() ? '여기에 놓으면 사진 편집에서 엽니다 (Shift: 새 레이어로)' : appMode.isMotion() ? '여기에 놓으면 모션 프로젝트로 가져옵니다' : '여기에 놓으면 파일을 가져옵니다';
   }, true);
   window.addEventListener('drop', (e) => {
     depth = 0;
@@ -146,6 +146,7 @@ function installFileDrop() {
     e.preventDefault();
     const files = [...e.dataTransfer.files];
     if (appMode.isPhoto()) photoEditor().then((P) => (P.doc && e.shiftKey ? P.cmd.placeFiles(files) : P.openFiles(files)));
+    else if (appMode.isMotion()) motionEditor().then((M) => M.importFiles(files));
     else media.importFiles(files);
   });
   // panels that handle drops themselves stop propagation; hide the overlay for them too
@@ -175,27 +176,29 @@ async function boot() {
   else if (!blank && firstVisit) {
     try {
       await loadSampleProject();
-      toast(document.body.classList.contains('mobile')
+      // (opened straight into the motion editor: that editor shows its own sample and guide)
+      if (initialMode() !== 'motion') toast(document.body.classList.contains('mobile')
         ? '샘플 프로젝트를 열었습니다. 새로 시작하려면 아래 막대의 더보기 ▸ 새 프로젝트를 누르세요.'
         : '샘플 프로젝트를 열었습니다. 왼쪽 위 홈(집 모양) 버튼에서 새 프로젝트를 만들 수 있습니다.');
     } catch (err) {
       console.warn('sample project failed', err);
     }
   }
-  if (!blank && firstVisit) {
+  // (the motion editor opens its own start guide the first time)
+  if (!blank && firstVisit && initialMode() !== 'motion') {
     try { localStorage.setItem('montage.guideSeen', 'true'); } catch { /* storage unavailable */ }
     openGuideDialog();
-  } else if (!blank && (!restored || loadPref('home.atStart', false)) && initialMode() !== 'photo' && !location.hash.startsWith('#docs')) {
+  } else if (!blank && (!restored || loadPref('home.atStart', false)) && initialMode() === 'video' && !location.hash.startsWith('#docs')) {
     // Premiere's start: the 홈 screen when there is no project to go back to (or when asked for)
     setHeaderMode('home');
   }
   playback.requestRender();
   appMode.on((m) => {
-    if (m === 'photo') playback.stop();
+    if (m !== 'video') playback.stop();
     else playback.requestRender();
     window.dispatchEvent(new Event('resize'));
   });
-  if (initialMode() === 'photo') await setMode('photo');
+  if (initialMode() !== 'video') await setMode(initialMode());
   if (location.hash.startsWith('#docs')) import('./docs/viewer.js').then((m) => m.openFromHash());
   window.addEventListener('error', (e) => toast(`오류: ${e.message}`));
   window.addEventListener('unhandledrejection', (e) => console.warn('unhandled', e.reason));

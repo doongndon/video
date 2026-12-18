@@ -259,6 +259,23 @@ const P = {
   share: '<path d="M8 2v8.5M5 5l3-3 3 3"/><path d="M5.5 7.5H3v6.5h10V7.5h-2.5"/>',
   fileNew: '<path d="M3.5 1.5h6l3 3v10h-9z"/><path d="M9.5 1.5v3h3M8 7.5v5M5.5 10h5"/>',
   fileOpen: '<path d="M1.5 4h4l1.5 1.5h6v2"/><path d="M1.5 4v9.5h10.5l2.5-6H4z"/>',
+  // motion editor (After Effects): tools, timeline switches and project items
+  aeRotate: '<path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2"/><path d="M11.5 2v3h-3"/><circle cx="8" cy="8" r="1" fill="currentColor"/>',
+  panBehind: '<circle cx="8" cy="8" r="3"/><path d="M8 1.5v3.5M8 11v3.5M1.5 8H5M11 8h3.5"/>',
+  shy: '<path d="M3 10.5c1.5-2 3-3 5-3s3.5 1 5 3"/><path d="M5.5 12.5h5"/><circle cx="6" cy="6" r=".6" fill="currentColor"/><circle cx="10" cy="6" r=".6" fill="currentColor"/>',
+  motionBlur: '<circle cx="11" cy="8" r="2.5"/><path d="M2 6h4M3 8h4M2 10h4" opacity=".7"/>',
+  adjustLayer: '<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/>',
+  cube: '<path d="M8 2 13.5 5v6L8 14 2.5 11V5z"/><path d="M2.5 5 8 8l5.5-3M8 8v6"/>',
+  solo: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor"/>',
+  fx: '<path d="M4 13V6.5a2.5 2.5 0 0 1 2.5-2.5H8M2.5 8h4"/><path d="M9 7.5l4.5 5.5M13.5 7.5 9 13"/>',
+  comp: '<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M5 6h6M5 8.5h6M5 11h3"/>',
+  solid: '<rect x="2.5" y="3.5" width="11" height="9" rx="1" fill="currentColor" opacity=".55"/>',
+  nullObj: '<rect x="3" y="3" width="10" height="10" stroke-dasharray="2 1.5"/>',
+  twirl: '<path d="M6 4l4 4-4 4" fill="currentColor"/>',
+  chainLink: '<path d="M6.5 9.5 9.5 6.5M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1"/>',
+  ellipseTool: '<ellipse cx="8" cy="8" rx="6" ry="4.5"/>',
+  goStart: '<path d="M3.5 3v10M13 4v8L7 8z" fill="currentColor"/>',
+  goEnd: '<path d="M12.5 3v10M3 4v8l6-4z" fill="currentColor"/>',
 };
 
 export function icon(name, size = 16) {

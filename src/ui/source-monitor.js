@@ -528,7 +528,7 @@ export function createSourceMonitor() {
 
   // keyboard: Ctrl+U (하위 클립 만들기) and Shift+P (포스터 프레임 설정)
   window.addEventListener('keydown', (e) => {
-    if (document.body.classList.contains('photo-mode') || menusOpen() || document.querySelector('.modal-backdrop')) return;
+    if (document.body.matches('.photo-mode, .motion-mode') || menusOpen() || document.querySelector('.modal-backdrop')) return;
     const t = e.target;
     if (t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button', 'color'].includes(t.type)))) return;
     if (modKey(e) && !e.shiftKey && !e.altKey && e.code === 'KeyU') {
