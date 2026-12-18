@@ -1,10 +1,11 @@
-// Feature pages (video.html, photo.html): one section per manual page, built from the manual's
+// Feature pages (video.html, photo.html, motion.html): one section per manual page, built from the manual's
 // own content so the site and the manual never disagree.
 
 import { h } from '../util.js';
 import { svg } from '../docs/icons.js';
 import { START, VIDEO, AI } from '../docs/content-video.js';
 import { PHOTO, HELP } from '../docs/content-photo.js';
+import { MOTION } from '../docs/content-motion.js';
 import { inline } from '../docs/render.js';
 
 const GROUPS = {
@@ -15,12 +16,16 @@ const GROUPS = {
   photo: [
     { id: 'photo', title: '사진 편집', kind: 'photo', pages: PHOTO, intro: '문서를 만들고, 레이어를 쌓고, 고르고, 고치고, 꾸민 뒤 저장하는 과정 전체를 담았다.' },
   ],
+  motion: [
+    { id: 'motion', title: '모션 그래픽', kind: 'motion', pages: MOTION, intro: '컴포지션을 만들고, 레이어를 쌓고, 키프레임으로 움직인 뒤 렌더링 대기열로 내보내는 과정 전체를 담았다.' },
+  ],
 };
 const RELATED = {
   video: ['intro', 'saving', 'mobile', 'shortcuts', 'limits', 'faq'],
   photo: ['p-start', 'saving', 'mobile', 'shortcuts', 'limits', 'faq'],
+  motion: ['m-start', 'saving', 'mobile', 'limits', 'faq'],
 };
-const ALL = [...START, ...VIDEO, ...AI, ...PHOTO, ...HELP];
+const ALL = [...START, ...VIDEO, ...AI, ...PHOTO, ...MOTION, ...HELP];
 
 /** The page's first plain paragraph (not a heading, list, table or box). */
 function firstParagraph(body) {
@@ -60,7 +65,7 @@ export function renderFeatures(which) {
   for (const g of groups) {
     main.append(
       h('div.group-head', { id: `g-${g.id}` },
-        h(`p.kicker.${g.kind}`, svg(g.kind === 'ai' ? 'ai' : g.kind === 'photo' ? 'image' : 'timeline'), `${g.pages.length}가지 기능 묶음`),
+        h(`p.kicker.${g.kind}`, svg(g.kind === 'ai' ? 'ai' : g.kind === 'photo' ? 'image' : g.kind === 'motion' ? 'motion' : 'timeline'), `${g.pages.length}가지 기능 묶음`),
         h('h2', g.title), h('p', g.intro)),
       h('div.features', ...g.pages.map((p) => section(p, g.kind))));
   }

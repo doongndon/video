@@ -150,8 +150,15 @@ function groupMatrix(g, lt) {
   return { m, opacity: t.opacity / 100 };
 }
 
+/**
+ * shapeHooks.draw(ctx, contents, lt) → true and shapeHooks.bounds(contents, lt, m) → box | null
+ * let a module take over the whole contents pipeline (shapes2.js: trim paths, repeater…).
+ */
+export const shapeHooks = { draw: null, bounds: null };
+
 /** Draw a contents list (layer space; the context already holds the layer transform). */
 export function drawContents(ctx, contents, lt) {
+  if (shapeHooks.draw?.(ctx, contents, lt)) return;
   const list = contents || [];
   // bottom of the list first: earlier items end up on top
   for (let i = list.length - 1; i >= 0; i--) {
@@ -180,6 +187,7 @@ export function drawContents(ctx, contents, lt) {
 
 /** Bounds of a contents list in layer space { x, y, w, h } (null when empty). */
 export function contentsBounds(contents, lt, m = new DOMMatrix()) {
+  if (shapeHooks.bounds) return shapeHooks.bounds(contents, lt, m);
   let box = null;
   const addPt = (x, y) => {
     const p = m.transformPoint(new DOMPoint(x, y));

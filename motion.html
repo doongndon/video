@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <script>try { var t = localStorage.getItem('montage.docs.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
+  <title>모션 편집 기능 — Montage</title>
+  <meta name="description" content="컴포지션, 레이어, 키프레임과 F9, 모양과 텍스트, 상위 지정과 프리컴포즈, 마커와 시간 다시 매핑, 렌더링 대기열까지 After Effects 방식으로 만든 Montage 모션 편집기의 기능." />
+  <meta name="theme-color" content="#15171b" />
+  <link rel="icon" href="site/img/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@700;900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/site.css" />
+</head>
+<body class="site">
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header id="site-header" class="site-header"></header>
+  <main id="main">
+    <section class="page-hero stage motion" aria-labelledby="page-title">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow"><span class="tc">0:00:02:00</span> After Effects 방식</p>
+          <h1 id="page-title">모션 그래픽</h1>
+          <p class="lead">After Effects처럼 컴포지션에 레이어를 쌓고, 스톱워치와 키프레임으로 글자·모양·사진을 움직여요. F9 이징, 상위 지정, 프리컴포즈, 마커와 시간 다시 매핑을 쓰고 렌더링 대기열로 MP4·GIF를 만들어 영상 편집기로 보내요. 강의를 따라 하는 실습도 들어 있어요.</p>
+          <div class="cta-row"><a class="btn btn-motion" href="app.html?mode=motion"><i data-icon="motion" data-size="18"></i>모션 편집기 열기</a><a class="btn btn-ghost" href="docs.html#m-start"><i data-icon="book" data-size="18"></i>설명서로 배우기</a></div>
+        </div>
+        <figure class="frame" style="margin:0">
+          <div class="frame-bar"><i></i><i></i><i></i><b>모션 — 타이틀 애니메이션</b></div>
+          <img src="site/img/motion-editor.jpg" width="1600" height="950" alt="모션 편집기 화면: 프로젝트 패널, 컴포지션 패널의 타이틀, 키프레임이 있는 타임라인과 학습 패널" />
+        </figure>
+      </div>
+    </section>
+    <nav class="subnav" aria-label="기능 바로 가기"><div class="wrap subnav-row" id="subnav"></div></nav>
+    <section class="section tight" aria-labelledby="highlights-title">
+      <div class="wrap">
+        <h2 id="highlights-title" style="font-size:clamp(1.35rem,2.4vw,1.7rem)">강의에서 배우는 그대로</h2>
+        <ul class="checks" style="max-width:46em">
+          <li><i data-icon="check"></i>메뉴 순서와 이름, 단축키가 After Effects와 같아요: P S R T A U, Alt+Shift+P, F9, Ctrl+M, Ctrl+Shift+C, B / N, J / K</li>
+          <li><i data-icon="check"></i>텍스트·단색·모양·널·조정 레이어, 혼합 모드, 상위 및 링크, 프리컴포즈</li>
+          <li><i data-icon="check"></i>키프레임 보간과 속도, 천천히 들어오고 나가기(F9), 정지 키프레임, 위치 경로</li>
+          <li><i data-icon="check"></i>컴포지션·레이어 마커(*), 시간 다시 매핑(Ctrl+Alt+T), 시간 늘이기, 프레임 고정</li>
+          <li><i data-icon="check"></i>렌더링 대기열: H.264 · WebM · PNG 시퀀스 · GIF · WAV, 해상도와 프레임 속도, 남은 시간</li>
+          <li><i data-icon="check"></i>.mmotion 프로젝트 파일 저장·열기(Ctrl+S · Ctrl+O), 휴대폰과 Windows · 안드로이드 앱</li>
+          <li><i data-icon="check"></i>도움말 ▸ 실습 튜토리얼: 첫 컴포지션, 키프레임과 F9, 날아오는 타이틀, 로고, 널로 묶기, 프리컴포즈, 내보내기</li>
+        </ul>
+      </div>
+    </section>
+    <div class="wrap" id="features"></div>
+    <section class="related alt section" aria-labelledby="related-title">
+      <div class="wrap" id="related">
+        <h2 id="related-title" style="font-size:clamp(1.35rem,2.4vw,1.7rem)">함께 읽으면 좋은 쪽</h2>
+        <p class="intro" style="margin-bottom:18px">저장, 휴대폰 화면, 알려진 제한처럼 세 편집기에 공통인 내용이에요.</p>
+      </div>
+    </section>
+  </main>
+  <footer id="site-footer" class="site-footer"></footer>
+  <script type="module">
+    import './src/site/site.js';
+    import { renderFeatures } from './src/site/features.js';
+    renderFeatures('motion');
+  </script>
+</body>
+</html>

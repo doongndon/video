@@ -110,6 +110,9 @@ export function installPersist(M) {
       const used = new Set(Object.values(M.project.items).filter((x) => x.type === 'footage').map((x) => x.fileKey));
       // keep files an undo step may bring back: everything referenced in the undo / redo stacks
       for (const e of [...M.hist.undoStack, ...M.hist.redoStack]) for (const m of e.json.matchAll(/"fileKey":"([^"]+)"/g)) used.add(m[1]);
+      // and the footage of projects kept in this browser (projectfile.js: kv 'proj:<id>')
+      const kept = await tx('kv', 'readonly', (s) => s.getAll(IDBKeyRange.bound('proj:', 'proj:\uffff')));
+      for (const rec of kept || []) for (const m of String(rec?.json || '').matchAll(/"fileKey":"([^"]+)"/g)) used.add(m[1]);
       const gone = keys.filter((k) => !used.has(k));
       if (gone.length) await tx('files', 'readwrite', (s) => gone.forEach((k) => s.delete(k)));
     } catch { /* storage unavailable */ }
@@ -128,6 +131,7 @@ export function installPersist(M) {
   window.addEventListener('pagehide', () => later.flushPending());
   setTimeout(pruneFiles, 20000);
 
-  M.persist = { putFile, saveNow: () => later.flush(), restore, clear, pruneFiles };
+  const getFile = (key) => tx('files', 'readonly', (s) => s.get(key)).catch(() => null);
+  M.persist = { putFile, getFile, saveNow: () => later.flush(), restore, clear, pruneFiles };
   M.saveNow = () => later.flush();
 }

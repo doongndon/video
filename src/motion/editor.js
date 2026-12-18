@@ -22,6 +22,13 @@ import { C } from './commands.js';
 import * as K from './keys.js';
 import './shapes.js';
 import './effects.js';
+import './masks.js';
+import './mattes.js';
+import './layer3d.js';
+import './mblur.js';
+import './fxlib.js';
+import { installMaskTools } from './ui/masktools.js';
+import { installCompositing } from './ui/compositing.js';
 import { installPlayback } from './playback.js';
 import { installPersist } from './persist.js';
 import { loadSample } from './sample.js';
@@ -39,6 +46,11 @@ import { installShortcuts } from './ui/shortcuts.js';
 import { keyframeMenu } from './ui/keymenu.js';
 import { DRAG_TYPE } from './ui/project.js';
 import { installPhone } from './ui/phone.js';
+import { installTouch } from './ui/touch.js';
+import { installMarkers } from './markers.js';
+import { installProjectFiles } from './projectfile.js';
+import { createMotionLearn, installLearnMenus } from './learn.js';
+import { installTextShapesExpr } from './ui/tse.js';
 
 /** A group of panels with tabs (After Effects' panel groups). */
 function tabGroup(id, panels, onShow) {
@@ -124,6 +136,7 @@ export function createMotionEditor(root) {
   const rightBottom = tabGroup('rbot', [
     { id: 'effects', title: '효과 및 사전 설정', el: createEffectsPanel() },
     { id: 'character', title: '문자', el: createCharacterPanel() },
+    { id: 'learn', title: '학습', el: createMotionLearn() },
   ]);
   const right = h('div.mo-right', rightTop.el, rightBottom.el);
   const bottom = h('section.mo-group#mo-g-bottom', h('div.mo-gbodies', h('div.mo-gbody', timeline)));
@@ -261,6 +274,13 @@ export function createMotionEditor(root) {
   // text drawn before its web font arrived is drawn again once it has
   document.fonts?.addEventListener?.('loadingdone', () => M.requestRender());
   installPhone(M, { left, rightTop, rightBottom, viewer, timeline, toolbar, ed });
+  installMarkers(M);
+  installMaskTools();
+  installCompositing();
+  installProjectFiles(M);
+  installTouch(M, { viewer, timeline, ed });
+  installLearnMenus();
+  installTextShapesExpr(M, { viewer, timeline });
 
   // ---------------------------------------------------------------- start
   let restored = false;

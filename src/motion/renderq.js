@@ -1,7 +1,9 @@
-// 렌더링 대기열 (Ctrl+M): render a composition's work area to MP4 (H.264), WebM (VP9) or a PNG
-// sequence, encoded with WebCodecs through mediabunny (the encoder the video editor's export uses).
+// 렌더링 대기열 (Ctrl+M): render a composition's work area (or its whole length) to MP4 (H.264),
+// WebM (VP9), a PNG sequence, an animated GIF or its sound alone (WAV), encoded with WebCodecs
+// through mediabunny (the encoder the video editor's export uses). Several items render in turn;
+// each has 렌더링 설정 (품질, 해상도, 프레임 속도, 시간 범위) and an 출력 모듈.
 //
-// renderToFile(M, comp, { format, scale, start, end, audio, onProgress(f, label), token }) → { blob, ext, info }
+// renderToFile(M, comp, { format, scale, quality, fps, start, end, alpha, audio, onProgress(f, label), token }) → { blob, ext, info }
 // mixAudio(M, comp, start, end) → AudioBuffer | null      the comp's sound (nested comps too)
 // saveFramePng(M, comp, t) → Blob                          컴포지션 ▸ 프레임을 다른 이름으로 저장
 // openRenderQueue(M, compId)                               the dialog (queue kept per session)
@@ -18,7 +20,13 @@ export const OUTPUT_MODULES = {
   h264: { label: 'H.264 (MP4) · 가장 널리 재생됨', ext: 'mp4', container: 'mp4', video: 'avc', audio: ['aac', 'opus'] },
   vp9: { label: 'WebM (VP9)', ext: 'webm', container: 'webm', video: 'vp9', audio: ['opus'] },
   png: { label: 'PNG 시퀀스 (ZIP, 투명 배경 가능)', ext: 'zip', seq: true },
+  gif: { label: '애니메이션 GIF (짧은 움짤 · 너비 720까지 · 15 fps)', ext: 'gif', gif: true },
+  wav: { label: '오디오만 (WAV)', ext: 'wav', audioOnly: true },
 };
+/** 렌더링 설정: 품질 (bit rate), 해상도, 프레임 속도, 시간 범위. */
+export const RENDER_QUALITY = [['very-high', '최고'], ['high', '높음 (기본)'], ['medium', '초안 (작은 파일)']];
+export const RENDER_RESOLUTION = [[1, '전체'], [0.5, '절반'], [1 / 3, '3분의 1'], [0.25, '4분의 1']];
+const GIF_MAX_W = 720;
 
 const yieldToPage = () => new Promise((r) => setTimeout(r, 0));
 const even = (n) => Math.max(2, Math.round(n / 2) * 2);
@@ -60,7 +68,8 @@ async function decodeItem(M, item) {
 function audioPieces(M, comp, from, to, base, audible, out) {
   const anySolo = comp.layers.some((l) => l.solo);
   for (const l of comp.layers) {
-    if (!audible || l.audio === false || (anySolo && !l.solo)) continue;
+    // time-remapped layers are silent (markers.js)
+    if (!audible || l.audio === false || (anySolo && !l.solo) || l.props.timeRemap) continue;
     const src = M.project.items[l.source];
     if (!src) continue;
     const a = Math.max(from, l.inPoint);
@@ -127,9 +136,10 @@ export async function renderToFile(M, comp, opts) {
   const fmt = OUTPUT_MODULES[opts.format] || OUTPUT_MODULES.h264;
   const start = opts.start ?? comp.workArea.start;
   const end = opts.end ?? comp.workArea.end;
-  const fps = comp.fps;
+  // 프레임 속도: the comp's, or the one asked for (GIFs default to at most 15)
+  const fps = opts.fps || (fmt.gif ? Math.min(15, comp.fps) : comp.fps);
   const total = Math.max(1, Math.round((end - start) * fps));
-  const scale = opts.scale || 1;
+  const scale = fmt.gif ? Math.min(opts.scale || 1, GIF_MAX_W / comp.width) : opts.scale || 1;
   const W = even(comp.width * scale);
   const H = even(comp.height * scale);
   const token = opts.token || {};
@@ -138,12 +148,34 @@ export async function renderToFile(M, comp, opts) {
     if (token.cancelled) throw new Error('렌더링을 중지했습니다');
   };
   M.stop?.();
+  if (fmt.audioOnly) {
+    progress(0, '오디오 믹싱 중');
+    const mix = await mixAudio(M, comp, start, end);
+    if (!mix) throw new Error('이 컴포지션에는 소리가 없습니다');
+    const { encodeWav } = await import('../export.js');
+    progress(1, '파일 마무리 중');
+    return { blob: encodeWav(mix), ext: 'wav', info: `WAV · ${mix.sampleRate} Hz · ${mix.numberOfChannels}채널` };
+  }
   await preloadFonts(M, comp);
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  const ctx = canvas.getContext('2d', { alpha: !!fmt.seq });
+  const ctx = canvas.getContext('2d', { alpha: !!fmt.seq, willReadFrequently: !!fmt.gif });
   const k = W / comp.width;
+
+  if (fmt.gif) {
+    const frames = [];
+    for (let i = 0; i < total; i++) {
+      stop();
+      await drawFrame(M, ctx, comp, start + i / fps, k, true);
+      frames.push(ctx.getImageData(0, 0, W, H).data);
+      progress(((i + 1) / total) * 0.6, `프레임 ${i + 1} / ${total}`);
+      if (i % 4 === 0) await yieldToPage();
+    }
+    const { encodeGif } = await import('../gif.js');
+    const blob = await encodeGif(frames, W, H, fps, (f) => { stop(); progress(0.6 + f * 0.4, 'GIF 만드는 중'); });
+    return { blob, ext: 'gif', info: `${W}×${H} · ${fps} fps · GIF ${total}프레임` };
+  }
 
   if (fmt.seq) {
     const { ZipWriter } = await import('../export.js');
@@ -231,45 +263,70 @@ const queue = [];
 export function addToQueue(M, compId) {
   const c = M.item(compId);
   if (!c) return null;
-  const q = { id: uid('rq'), compId, format: 'h264', scale: 1, name: c.name, status: '대기 중', render: true, sendToVideo: false };
+  const q = { id: uid('rq'), compId, format: 'h264', scale: 1, quality: 'high', fps: 0, range: 'work', alpha: false, name: c.name, status: '대기 중', render: true, sendToVideo: false };
   queue.push(q);
   return q;
 }
+
+const fmtTime = (s) => (s >= 60 ? `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초` : `${Math.max(1, Math.round(s))}초`);
+const canShare = (blob, name) => { try { return !!navigator.canShare?.({ files: [new File([blob], name, { type: blob.type })] }); } catch { return false; } };
 
 export function openRenderQueue(M, compId = null) {
   if (compId) addToQueue(M, compId);
   const list = h('div.mo-rq-list');
   let busy = null;
+  const sel = (value, options, onchange) => {
+    const s = h('select', { onchange: () => onchange(s.value) }, options.map(([v, l]) => h('option', { value: String(v), selected: String(v) === String(value) }, l)));
+    return s;
+  };
+  const range = (q, c) => (q.range === 'comp' ? [0, c.duration] : [c.workArea.start, c.workArea.end]);
   const paint = () => {
     list.replaceChildren();
-    if (!queue.length) list.append(h('p.mo-empty', '대기열이 비어 있습니다. 컴포지션 ▸ 렌더링 대기열에 추가 (Ctrl+M)로 넣으세요.'));
+    if (!queue.length) list.append(h('p.mo-empty', '대기열이 비어 있습니다. 아래에서 컴포지션을 고르거나 컴포지션 ▸ 렌더링 대기열에 추가 (Ctrl+M)로 넣으세요.'));
     queue.forEach((q, i) => {
       const c = M.item(q.compId);
       if (!c) return;
-      const fmt = h('select', { onchange: () => { q.format = fmt.value; } }, Object.entries(OUTPUT_MODULES).map(([id, m]) => h('option', { value: id, selected: q.format === id }, m.label)));
-      const res = h('select', { onchange: () => { q.scale = +res.value; } }, [[1, '최상 (전체 해상도)'], [0.5, '초안 (절반)']].map(([v, l]) => h('option', { value: v, selected: q.scale === v }, l)));
+      const mod = OUTPUT_MODULES[q.format] || OUTPUT_MODULES.h264;
+      const on = h('input', { type: 'checkbox', checked: q.render, title: '렌더링', 'aria-label': '렌더링', onchange: () => { q.render = on.checked; } });
       const name = h('input', { type: 'text', value: q.name, oninput: () => { q.name = name.value; } });
-      const send = h('input', { type: 'checkbox', checked: q.sendToVideo, onchange: () => { q.sendToVideo = send.checked; } });
-      const on = h('input', { type: 'checkbox', checked: q.render, title: '렌더링', onchange: () => { q.render = on.checked; } });
-      const bar = h('div.mo-rq-bar', h('i', { style: { width: `${Math.round((q.progress || 0) * 100)}%` } }));
-      list.append(h('div.mo-rq-item',
+      const [a, b] = range(q, c);
+      const settings = mod.audioOnly ? h('span.mo-faint', '오디오만 (화면 설정 없음)') : h('div.mo-rq-set',
+        sel(q.quality, RENDER_QUALITY, (v) => { q.quality = v; }),
+        sel(q.scale, RENDER_RESOLUTION, (v) => { q.scale = +v; }),
+        sel(q.fps, [[0, `컴포지션 (${c.fps})`], ...[60, 30, 25, 24, 15, 12].filter((f) => f !== c.fps).map((f) => [f, `${f} fps`])], (v) => { q.fps = +v; }));
+      const outMod = h('div.mo-rq-set', sel(q.format, Object.entries(OUTPUT_MODULES).map(([id, m]) => [id, m.label]), (v) => { q.format = v; paint(); }),
+        mod.seq ? h('label.mo-check', h('input', { type: 'checkbox', checked: q.alpha, onchange: (e) => { q.alpha = e.target.checked; } }), ' 투명 배경 (RGB + 알파)') : null);
+      const done = q.result ? h('div.mo-rq-done',
+        h('button.small', { onclick: () => downloadBlob(q.result.blob, q.result.file) }, '다시 저장'),
+        canShare(q.result.blob, q.result.file) ? h('button.small', { onclick: () => navigator.share({ files: [new File([q.result.blob], q.result.file, { type: q.result.blob.type })], title: q.result.file }).catch(() => {}) }, '공유 · 사진 앱에 저장') : null,
+        !mod.seq && !mod.audioOnly && !mod.gif ? h('button.small', { onclick: () => sendToVideo(q.result.blob, q.result.file) }, '영상 편집기로 보내기') : null) : null;
+      list.append(h(`div.mo-rq-item${q.status === '렌더링 중' || busy?.q === q ? '.run' : ''}`,
         h('div.mo-rq-head', on, h('b', `${i + 1}. ${c.name}`), h('span.mo-rq-status', q.status),
-          h('button.icon', { title: '대기열에서 빼기', disabled: !!busy, onclick: () => { queue.splice(queue.indexOf(q), 1); paint(); } }, '×')),
+          h('button.icon', { title: '대기열에서 빼기', 'aria-label': '대기열에서 빼기', disabled: !!busy, onclick: () => { queue.splice(queue.indexOf(q), 1); paint(); } }, '×')),
         h('div.mo-rq-grid',
-          h('label', '렌더링 설정'), res,
-          h('label', '출력 모듈'), fmt,
+          h('label', '렌더링 설정'), settings,
+          h('label', '시간 범위'), h('div.mo-rq-set', sel(q.range, [['work', '작업 영역만'], ['comp', '컴포지션 길이']], (v) => { q.range = v; paint(); }),
+            h('span.mo-faint', `${formatTimecode(a, c.fps)} – ${formatTimecode(b, c.fps)}`)),
+          h('label', '출력 모듈'), outMod,
           h('label', '출력 파일 이름'), name,
-          h('label', '범위'), h('span', `작업 영역 ${formatTimecode(c.workArea.start, c.fps)} – ${formatTimecode(c.workArea.end, c.fps)}`),
-          h('label', ''), h('label.mo-check', send, ' 끝나면 영상 편집 프로젝트에도 넣기')),
-        bar));
+          mod.seq || mod.audioOnly || mod.gif ? null : h('label', ''),
+          mod.seq || mod.audioOnly || mod.gif ? null : h('label.mo-check', h('input', { type: 'checkbox', checked: q.sendToVideo, onchange: (e) => { q.sendToVideo = e.target.checked; } }), ' 끝나면 영상 편집 프로젝트에도 넣기 (Dynamic Link처럼)')),
+        h('div.mo-rq-bar', h('i', { style: { width: `${Math.round((q.progress || 0) * 100)}%` } })),
+        done));
     });
   };
+  // more items: any comp of the project
+  const comps = () => Object.values(M.project.items).filter((x) => x.type === 'comp');
+  const pick = h('select', { 'aria-label': '추가할 컴포지션' });
+  const fillPick = () => pick.replaceChildren(...comps().map((c) => h('option', { value: c.id, selected: c.id === M.ui.compId }, c.name)));
+  fillPick();
+  const addRow = h('div.mo-rq-add', h('span', '컴포지션 추가'), pick, h('button.small', { onclick: () => { if (pick.value) { addToQueue(M, pick.value); paint(); } } }, '대기열에 추가'));
   paint();
   const run = async () => {
     if (busy) return false;
     const todo = queue.filter((q) => q.render && M.item(q.compId) && q.status !== '완료');
     if (!todo.length) {
-      toast('렌더링할 항목이 없습니다');
+      toast(queue.length ? '렌더링할 항목이 없습니다 (완료된 항목은 체크를 다시 켜거나 새로 추가하세요)' : '렌더링할 항목이 없습니다');
       return false;
     }
     busy = { cancelled: false };
@@ -277,23 +334,31 @@ export function openRenderQueue(M, compId = null) {
     for (const q of todo) {
       if (busy.cancelled) break;
       const c = M.item(q.compId);
+      const [start, end] = range(q, c);
       q.status = '렌더링 중';
       q.progress = 0;
+      q.result = null;
+      busy.q = q;
       paint();
+      const t0 = performance.now();
       try {
-        const r = await renderToFile(M, c, { format: q.format, scale: q.scale, token: busy, onProgress: (f, label) => {
+        const r = await renderToFile(M, c, { format: q.format, scale: q.scale, quality: q.quality, fps: q.fps || 0, start, end, alpha: q.alpha, token: busy, onProgress: (f, label) => {
           q.progress = f;
-          q.status = label;
+          // 남은 시간: from the speed so far (after a moment, so the estimate settles)
+          const spent = (performance.now() - t0) / 1000;
+          q.status = f > 0.03 && spent > 1 && f < 1 ? `${label} · 남은 시간 약 ${fmtTime((spent / f) * (1 - f))}` : label;
           const item = list.children[queue.indexOf(q)];
           item?.querySelector('.mo-rq-bar i')?.style.setProperty('width', `${Math.round(f * 100)}%`);
           const st = item?.querySelector('.mo-rq-status');
-          if (st) st.textContent = label;
+          if (st) st.textContent = q.status;
         } });
         const file = `${(q.name || c.name).replace(/[\\/:*?"<>|]+/g, '_')}.${r.ext}`;
-        q.status = '완료';
+        q.status = `완료 · ${fmtTime((performance.now() - t0) / 1000)} 걸림`;
         q.progress = 1;
+        q.render = false;
+        q.result = { blob: r.blob, file };
         await downloadBlob(r.blob, file);
-        if (q.sendToVideo && r.ext !== 'zip') await sendToVideo(r.blob, file);
+        if (q.sendToVideo && !OUTPUT_MODULES[q.format]?.seq && !OUTPUT_MODULES[q.format]?.audioOnly && !OUTPUT_MODULES[q.format]?.gif) await sendToVideo(r.blob, file);
         toast(`렌더링 완료: ${file} (${r.info})`);
       } catch (err) {
         q.status = busy.cancelled ? '중지됨' : `실패: ${err.message || err}`;
@@ -307,8 +372,8 @@ export function openRenderQueue(M, compId = null) {
   };
   const dlg = openModal({
     title: '렌더링 대기열',
-    width: 'min(640px, 96vw)',
-    body: h('div.mo-rq', list, h('p.mo-hint', '작업 영역(타임라인 위쪽 회색 막대) 구간만 렌더링됩니다. 범위는 B / N 키로 정합니다.')),
+    width: 'min(680px, 96vw)',
+    body: h('div.mo-rq', list, addRow, h('p.mo-hint', '작업 영역은 타임라인 위쪽 회색 막대입니다 (B / N 키로 정합니다). 체크한 항목을 위에서부터 차례로 렌더링합니다.')),
     buttons: [
       { label: '중지', action: () => { if (busy) busy.cancelled = true; return false; } },
       { label: '닫기', action: () => { if (busy) { toast('렌더링 중에는 닫을 수 없습니다. 먼저 중지하세요.'); return false; } return true; } },

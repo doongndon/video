@@ -52,6 +52,9 @@ export function setValue(layer, path, value, lt = nowFor(layer)) {
   if (!prop) return;
   const def = defOf(layer, path);
   if (def?.min != null || def?.max != null) value = clampValue(value, def);
+  // 2D edits of a 3D layer's values (dragging, arrow keys) keep the Z they do not mention
+  const cur = Array.isArray(value) && def?.type !== 'path' ? valueAt(prop, def, lt) : null;
+  if (Array.isArray(cur) && cur.length > value.length) value = [...value, ...cur.slice(value.length)];
   if (!isAnimated(prop)) {
     prop.value = cloneValue(value);
     return;

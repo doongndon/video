@@ -50,18 +50,17 @@ export function installPhone(M, { left, rightTop, rightBottom, ed }) {
     ], r.left, r.top - 8);
   };
   const tb = (ic, label, fn) => h('button.mo-mtool', { 'aria-label': label, onclick: (e) => fn(e.currentTarget) }, icon(ic, 20), h('span', label));
-  const playBtn = tb('play', '재생', () => M.togglePlay());
+  // the bar's middle buttons come from ui/touch.js (레이어, 속성, 키프레임, 이징, 마커…)
   const nav = h('nav.mo-mnav', { 'aria-label': '모션 도구' },
-    tb('plus', '추가', addMenu),
+    tb('plus', '레이어 추가', addMenu),
     tb('folder', '프로젝트', () => openPanel('project')),
     tb('sliders', '효과 컨트롤', () => openPanel('effectControls')),
     tb('text', '문자', () => openPanel('character')),
     tb('sparkle', '효과', () => openPanel('effects')),
-    tb('key', 'F9 부드럽게', () => M.menus['애니메이션']().find((x) => x.label === '키프레임 도우미')?.submenu?.[0]?.action()),
-    tb('undo', '실행 취소', () => M.undo()),
-    playBtn);
+    tb('undo', '실행 취소', () => M.undo()));
   ed.append(nav);
-  M.on('play', (on) => playBtn.replaceChildren(icon(on ? 'stop' : 'play', 20), h('span', on ? '정지' : '재생')));
   window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 540px)').addEventListener('change', () => { if (!phone()) closeSheet(); });
-  M.phone = { openPanel, closeSheet };
+  /** More panels that open as sheets on phones: a group like tabGroup()'s ({ el, has, show, entries }). */
+  const addSheet = (g) => sheetGroups.push(g);
+  M.phone = { openPanel, closeSheet, addSheet, nav, button: tb, isOpen: (id) => !!open && open.has(id) && open.el.classList.contains('mo-sheet') };
 }

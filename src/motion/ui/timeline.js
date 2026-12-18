@@ -19,7 +19,12 @@ import { SHAPE_TYPES, ADD_MENU, newShapeItem } from '../shapes.js';
 import { keyframeMenu } from './keymenu.js';
 import { valueEditor, valueHooks } from './values.js';
 
-export const timelineHooks = { propValue: valueHooks, groupMenu: null };
+export const timelineHooks = { propValue: valueHooks, groupMenu: null, paint: [], bar: [], layerCells: [], rows: null, altStopwatch: null };
+// rows(list) → list: add rows (rows with build(r) → { el, update } build themselves; expression rows)
+// altStopwatch(layer, path, def): Alt+click on a stopwatch (표현식, ui/exprui.js)
+// layerCells: [{ head: () => element, cell: (layer) => { el, update() } }] columns after 모드 (트랙 매트)
+// paint(api) after the ruler and time indicator are drawn; bar(barEl, layer, tx) after a layer bar is
+// placed (markers.js draws composition and layer markers through these)
 
 const LEFT_W = 560;
 
@@ -29,7 +34,7 @@ export function createTimeline() {
   const tc = h('button.mo-tc', { title: '현재 시간 (눌러서 입력, 끌어서 바꾸기)' });
   const frameNo = h('span.mo-tc-sub');
   const shyBtn = h('button.mo-sw-master', { title: "'숨기기' 스위치가 설정된 레이어를 타임라인에서 숨기기", 'aria-label': '숨기기 레이어 감추기', onclick: () => { M.ui.hideShy = !M.ui.hideShy; schedule(true); } }, icon('shy', 15));
-  const mbBtn = h('button.mo-sw-master', { title: "모션 블러 스위치가 설정된 모든 레이어에 모션 블러 사용", 'aria-label': '모션 블러 사용', onclick: () => { M.ui.motionBlur = !M.ui.motionBlur; M.changed('view'); } }, icon('motionBlur', 15));
+  const mbBtn = h('button.mo-sw-master', { title: "모션 블러 스위치가 설정된 모든 레이어에 모션 블러 사용", 'aria-label': '모션 블러 사용', onclick: () => { const c = M.comp(); if (c) M.edit('모션 블러 사용', () => { c.motionBlur = c.motionBlur === false; }); } }, icon('motionBlur', 15));
   const ruler = h('canvas.mo-ruler');
   const workBar = h('div.mo-workarea', h('i.wa-l'), h('i.wa-r'));
   const ctiHead = h('div.mo-cti-head');
@@ -41,6 +46,7 @@ export function createTimeline() {
     h('span.c-name', '레이어 이름'),
     h('span.c-sw', icon('shy', 13), icon('fx', 13), icon('motionBlur', 13), icon('adjustLayer', 13), icon('cube', 13)),
     h('span.c-mode', '모드'),
+    ...timelineHooks.layerCells.map((c) => c.head()),
     h('span.c-parent', '상위 및 링크'));
   const head = h('div.mo-tl-head',
     h('div.mo-tl-headl', h('div.mo-tl-time', tc, frameNo, h('span.grow'), shyBtn, mbBtn), colHead),
@@ -141,7 +147,8 @@ export function createTimeline() {
     workBar.style.width = `${Math.max(2, tx(wa.end) - Math.max(0, tx(wa.start)))}px`;
     drawRuler();
     shyBtn.classList.toggle('on', M.ui.hideShy);
-    mbBtn.classList.toggle('on', M.ui.motionBlur);
+    mbBtn.classList.toggle('on', c.motionBlur !== false);
+    for (const fn of timelineHooks.paint) fn(el.api);
   }
 
   tc.addEventListener('click', () => {
@@ -303,7 +310,7 @@ export function createTimeline() {
       };
       rec(propTree(layer), 1);
     }
-    return out;
+    return timelineHooks.rows ? timelineHooks.rows(out) : out;
   }
 
   const findNodeIn = (nodes, path) => {
@@ -365,6 +372,7 @@ export function createTimeline() {
 
   // ---------------------------------------------------------------- one row
   function buildRow(r) {
+    if (r.build) return r.build(r);
     if (r.kind === 'layer') return layerRow(r.layer);
     if (r.kind === 'group') return groupRow(r);
     return propRow(r);
@@ -434,7 +442,7 @@ export function createTimeline() {
       showMenu(LABELS.map(([n, col], i) => ({ label: n, swatch: col, checked: layer.label === i, action: () => C.setLabel(ids, i) })), r.left, r.bottom);
     } });
     const no = h('span.c-no', String(layerNo(c, layer)));
-    const typeIc = { solid: layer.adjustment ? 'adjustLayer' : 'solid', null: 'nullObj', text: 'text', shape: 'rectShape', precomp: 'comp', footage: src?.kind === 'audio' ? 'audio' : src?.kind === 'image' ? 'image' : 'film' }[layer.type] || 'solid';
+    const typeIc = { solid: layer.adjustment ? 'adjustLayer' : 'solid', null: 'nullObj', text: 'text', shape: 'rectShape', precomp: 'comp', camera: 'camera', footage: src?.kind === 'audio' ? 'audio' : src?.kind === 'image' ? 'image' : 'film' }[layer.type] || 'solid';
     const nameText = h('span.mo-lname', layer.name);
     const name = h('span.c-name', icon(typeIc, 13), nameText);
     // double-click: a precomp opens (After Effects); other layers are renamed (also Enter)
@@ -471,7 +479,8 @@ export function createTimeline() {
       parent.blur();
       C.setParent(layer, parent.value || null);
     });
-    const left = h('div.mo-row-l', h('span.c-av', sw), twirl, label, no, name, h('span.c-sw', swb), h('span.c-mode', mode), h('span.c-parent', parent));
+    const cells = timelineHooks.layerCells.map((x) => x.cell(layer));
+    const left = h('div.mo-row-l', h('span.c-av', sw), twirl, label, no, name, h('span.c-sw', swb), h('span.c-mode', mode), ...cells.map((x) => x.el), h('span.c-parent', parent));
     const bar = h('div.mo-bar', { style: { '--lc': LABELS[layer.label]?.[1] } }, h('i.mo-bar-l'), h('i.mo-bar-r'));
     const right = h('div.mo-row-r', bar);
     const row = h(`div.mo-row.layer${selected(layer) ? '.sel' : ''}`, { dataset: { layer: layer.id } }, left, right);
@@ -511,7 +520,7 @@ export function createTimeline() {
     return {
       el: row,
       update() {
-        for (const b of [...sw, ...swb]) b.update?.();
+        for (const b of [...sw, ...swb, ...cells]) b.update?.();
         nameText.textContent = layer.name;
         label.style.background = LABELS[layer.label]?.[1] || '';
         bar.style.setProperty('--lc', LABELS[layer.label]?.[1] || '#888');
@@ -519,6 +528,7 @@ export function createTimeline() {
         const x1 = tx(layer.outPoint);
         bar.style.left = `${x0}px`;
         bar.style.width = `${Math.max(2, x1 - x0)}px`;
+        for (const fn of timelineHooks.bar) fn(bar, layer, tx);
         if (mode.value !== (layer.blend || 'normal')) mode.value = layer.blend || 'normal';
         if (parent.value !== (layer.parent || '')) parent.value = layer.parent || '';
         row.classList.toggle('dim', !layer.enabled);
@@ -607,17 +617,17 @@ export function createTimeline() {
     const { layer, node, depth, key } = r;
     const twirl = h('button.mo-twirl', { 'aria-label': '펼치기', onclick: (e) => { e.stopPropagation(); toggleExpand(key, e.ctrlKey || e.metaKey); } }, icon('twirl', 12));
     twirl.classList.toggle('open', M.ui.expanded.has(key));
-    const add = node.addMenu || node.menu ? h('button.mo-add', { title: '추가', onclick: (e) => {
+    const add = node.addMenu || node.menu ? h('button.mo-add', { title: node.menuLabel || '추가', onclick: (e) => {
       e.stopPropagation();
       const rr = e.currentTarget.getBoundingClientRect();
       showMenu(groupMenu(layer, node), rr.left, rr.bottom);
-    } }, '추가: ', icon('chevDown', 11)) : null;
+    } }, `${node.menuLabel || '추가'}: `, icon('chevDown', 11)) : null;
     const enabled = node.shapeItem ? h('button.mo-sw', { title: '켜기/끄기', onclick: (e) => {
       e.stopPropagation();
       M.edit('모양 켜기/끄기', () => { node.shapeItem.enabled = node.shapeItem.enabled === false; });
     } }, icon('eye', 12)) : null;
     if (enabled) enabled.classList.toggle('on', node.shapeItem.enabled !== false);
-    const left = h('div.mo-row-l', h('span.c-av', enabled), h('span.mo-indent', { style: { width: `${depth * 14}px` } }), twirl, h('span.mo-gname', node.name), add);
+    const left = h('div.mo-row-l', h('span.c-av', enabled), h('span.mo-indent', { style: { width: `${depth * 14}px` } }), twirl, h('span.mo-gname', node.name), add, node.extra?.());
     left.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target.closest('button')) return;
       if (!selected(layer)) M.selectLayers([layer.id]);
@@ -634,7 +644,7 @@ export function createTimeline() {
     }
     const right = h('div.mo-row-r');
     right.addEventListener('pointerdown', (e) => trackDown(e));
-    return { el: h('div.mo-row.group', left, right), update() {} };
+    return { el: h('div.mo-row.group', { dataset: { layer: layer.id, path: node.path } }, left, right), update() {} };
   }
 
   function deleteShapeItem(layer, node) {
@@ -657,7 +667,9 @@ export function createTimeline() {
           items.push({ label: T.addName || T.name, action: () => M.edit(`추가: ${T.name}`, () => {
             const it = newShapeItem(type, list);
             if (type === 'group') it.name = `그룹 ${list.filter((x) => x.type === 'group').length + 1}`;
-            list.unshift(it);
+            // paths and groups go on top, paints and operators at the bottom (they act on what is above)
+            if (T.kind === 'paint' || T.kind === 'operator') list.push(it);
+            else list.unshift(it);
             M.ui.expanded.add(`${layer.id}|${node.path}`);
           }) });
         }
@@ -679,6 +691,8 @@ export function createTimeline() {
     watch.addEventListener('click', (e) => {
       e.stopPropagation();
       if (layer.locked) return;
+      // Alt+click: add or remove an expression (표현식)
+      if (e.altKey && timelineHooks.altStopwatch) return timelineHooks.altStopwatch(layer, path, def);
       M.edit(animated ? '스톱워치 끄기' : '스톱워치 켜기', () => K.toggleStopwatch(layer, path));
     });
     const nav = h('span.mo-kfnav',
@@ -735,7 +749,7 @@ export function createTimeline() {
       showMenu(keyframeMenu(), e.clientX, e.clientY);
     });
     let keySig = '';
-    const row = h(`div.mo-row.prop${selected(layer) ? '.sel' : ''}`, left, right);
+    const row = h(`div.mo-row.prop${selected(layer) ? '.sel' : ''}${prop?.expr?.enabled && prop.expr.text ? '.has-expr' : ''}`, { dataset: { layer: layer.id, path } }, left, right);
     return {
       el: row,
       update() {
@@ -914,7 +928,21 @@ export function createTimeline() {
     if (row && l) renameLayer(l, row);
   }
 
-  el.api = { zoomBy, pan, schedule, renameSelected, fit: () => { const c = M.comp(); if (c) { views.set(c.id, { start: 0, end: c.duration }); syncZoomSlider(); schedule(); } } };
+  el.api = { zoomBy, pan, schedule, renameSelected, fit: () => { const c = M.comp(); if (c) { views.set(c.id, { start: 0, end: c.duration }); syncZoomSlider(); schedule(); } },
+    // the visible time span and setting it (pinch zoom on touch screens, markers.js)
+    view: () => ({ ...view(), width: trackW }), tx, xt,
+    setView(start, end) {
+      const c = M.comp();
+      if (!c) return;
+      const span = clamp(end - start, Math.min(c.duration, 10 / c.fps), c.duration);
+      const s = clamp(start, 0, Math.max(0, c.duration - span));
+      views.set(c.id, { start: s, end: s + span });
+      syncZoomSlider();
+      paintTime();
+      refresh();
+    },
+    // the graph editor (ui/graph.js) covers the track area of the body
+    leftWidth, body, rowsEl };
   schedule(true);
   return el;
 }

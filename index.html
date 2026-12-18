@@ -12,8 +12,8 @@
       try { var t = localStorage.getItem('montage.docs.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }
     })();
   </script>
-  <title>Montage — 브라우저 영상·사진 편집기</title>
-  <meta name="description" content="설치 없이 브라우저에서 쓰는 영상 편집기와 사진 편집기. 타임라인, 키프레임, 자막, 레이어, 선택, 내용 인식 채우기까지. 파일은 내 컴퓨터 밖으로 나가지 않아요." />
+  <title>Montage — 브라우저 영상·사진·모션 편집기</title>
+  <meta name="description" content="설치 없이 브라우저에서 쓰는 영상 편집기, 사진 편집기, 모션 편집기. 타임라인, 키프레임, 자막, 레이어, 선택, 내용 인식 채우기, After Effects 방식 모션 그래픽까지. 파일은 내 컴퓨터 밖으로 나가지 않아요." />
   <meta name="theme-color" content="#15171b" />
   <link rel="icon" href="site/img/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -31,11 +31,12 @@
       <div class="wrap hero-grid">
         <div>
           <p class="eyebrow"><span class="tc">00:00:00:00</span> 설치 없는 브라우저 편집기</p>
-          <h1 id="hero-title">영상도 사진도,<br /><em>브라우저 하나로</em> 편집해요.</h1>
-          <p class="lead">Premiere Pro의 타임라인 편집과 Photoshop의 레이어 편집을 따라 만든 두 편집기가 한 프로그램에 들어 있어요. 가입도 설치도 없고, 가져온 영상과 사진은 내 컴퓨터 밖으로 나가지 않아요.</p>
+          <h1 id="hero-title">영상도 사진도 모션도,<br /><em>브라우저 하나로</em> 편집해요.</h1>
+          <p class="lead">Premiere Pro의 타임라인 편집, Photoshop의 레이어 편집, After Effects의 모션 그래픽을 따라 만든 세 편집기가 한 프로그램에 들어 있어요. 가입도 설치도 없고, 가져온 영상과 사진은 내 컴퓨터 밖으로 나가지 않아요.</p>
           <div class="cta-row">
             <a class="btn btn-video" href="app.html?mode=video"><i data-icon="timeline" data-size="18"></i>영상 편집 시작</a>
             <a class="btn btn-photo" href="app.html?mode=photo"><i data-icon="image" data-size="18"></i>사진 편집 시작</a>
+            <a class="btn btn-motion" href="app.html?mode=motion"><i data-icon="motion" data-size="18"></i>모션 편집 시작</a>
             <a class="btn btn-ghost" href="docs.html"><i data-icon="book" data-size="18"></i>설명서</a>
           </div>
           <p class="hero-note"><span>최신 Chrome · Edge 권장</span><span>휴대폰 화면 지원</span><span>무료</span><span><a href="#download">Windows · 안드로이드 앱 받기</a></span></p>
@@ -68,9 +69,9 @@
     <!-- two editors -->
     <section class="section" aria-labelledby="editors-title">
       <div class="wrap">
-        <p class="kicker"><i data-icon="film"></i>편집기 두 개, 프로그램 하나</p>
-        <h2 id="editors-title">영상은 타임라인에서, 사진은 레이어에서</h2>
-        <p class="intro">위 막대의 <strong>영상 편집 / 사진 편집</strong> 버튼으로 오가요. 사진 편집기에서 만든 이미지는 영상 프로젝트로 바로 보낼 수 있고, 영상 프로젝트의 이미지는 사진 편집기로 열 수 있어요.</p>
+        <p class="kicker"><i data-icon="film"></i>편집기 세 개, 프로그램 하나</p>
+        <h2 id="editors-title">영상은 타임라인에서, 사진은 레이어에서, 모션은 키프레임으로</h2>
+        <p class="intro">위 막대의 <strong>영상 / 사진 / 모션</strong> 버튼으로 오가요. 사진 편집기에서 만든 이미지와 모션 편집기에서 렌더링한 영상은 영상 프로젝트로 바로 보낼 수 있고, 영상 프로젝트의 이미지는 사진 편집기로 열 수 있어요.</p>
         <div class="editors">
           <article class="ed video">
             <div class="ed-shot"><img src="site/img/video-editor.jpg" width="1600" height="950" alt="" loading="lazy" /></div>
@@ -104,6 +105,21 @@
                 <li><i data-icon="check"></i>고급 개체, 액션과 일괄 처리, 움직이는 GIF, PSD 열기·저장</li>
               </ul>
               <a class="more" href="photo.html">사진 편집 기능 모두 보기 <i data-icon="arrow"></i></a>
+            </div>
+          </article>
+          <article class="ed motion wide">
+            <div class="ed-shot"><img src="site/img/motion-editor.jpg" width="1600" height="950" alt="" loading="lazy" /></div>
+            <div class="ed-body">
+              <span class="tag motion"><i data-icon="motion" data-size="14"></i>모션 그래픽 · After Effects 방식</span>
+              <h3>키프레임으로 움직이는 모션 그래픽</h3>
+              <p>컴포지션에 글자·모양·사진을 쌓고 키프레임으로 움직여 MP4·GIF로 렌더링해요.</p>
+              <ul class="checks">
+                <li><i data-icon="check"></i>After Effects와 같은 메뉴·단축키: P S R T A U, F9, Ctrl+M</li>
+                <li><i data-icon="check"></i>텍스트·모양·널·조정 레이어, 상위 지정, 프리컴포즈</li>
+                <li><i data-icon="check"></i>마커, 시간 다시 매핑, 시간 늘이기, 렌더링 대기열</li>
+                <li><i data-icon="check"></i>강의를 따라 하는 실습 튜토리얼과 휴대폰 화면</li>
+              </ul>
+              <a class="more" href="motion.html">모션 편집 기능 모두 보기 <i data-icon="arrow"></i></a>
             </div>
           </article>
         </div>
@@ -245,6 +261,7 @@
         <div class="cta-row">
           <a class="btn btn-video" href="app.html?mode=video"><i data-icon="timeline" data-size="18"></i>영상 편집기 열기</a>
           <a class="btn btn-photo" href="app.html?mode=photo"><i data-icon="image" data-size="18"></i>사진 편집기 열기</a>
+          <a class="btn btn-motion" href="app.html?mode=motion"><i data-icon="motion" data-size="18"></i>모션 편집기 열기</a>
         </div>
       </div>
     </section>

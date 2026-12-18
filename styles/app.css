@@ -540,7 +540,15 @@ body.mobile .m-top { display: flex; align-items: center; gap: 2px; padding: calc
 body.mobile .m-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; padding: 0 4px; }
 .m-icon { min-width: 42px; min-height: 42px; padding: 0; background: none; border: none; display: inline-grid; place-items: center; color: var(--text); }
 .m-icon:disabled { opacity: 0.35; }
-body.mobile .m-export { min-height: 36px; padding: 0 14px; border-radius: 18px; margin-left: 4px; }
+body.mobile .m-export { min-height: 36px; padding: 0 14px; border-radius: 18px; margin-left: 4px; white-space: nowrap; flex-shrink: 0; }
+/* narrow phones: with three editor buttons the title gets a line of its own (else it would be cut off) */
+@media (max-width: 520px) {
+  body.mobile:not(.m-land) .m-top { flex-wrap: wrap; row-gap: 0; }
+  body.mobile:not(.m-land) .m-modes { margin-right: auto; }
+  body.mobile:not(.m-land) .m-title { order: 10; flex: 1 0 100%; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-dim); text-align: center; padding: 0 4px 1px; }
+}
+@media (max-width: 430px) { body.mobile .m-help { display: none; } }
+@media (max-width: 380px) { body.mobile .m-top .m-icon { min-width: 38px; } body.mobile .m-export { padding: 0 11px; } }
 body.mobile #workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 body.mobile #row-top { height: auto; flex: 0 0 auto; }
 body.mobile #row-bottom { flex: 1; min-height: 0; }

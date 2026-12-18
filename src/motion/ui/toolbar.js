@@ -34,8 +34,9 @@ export function createToolbar() {
     zoom: '누르면 확대, Alt+누르면 축소 · 마우스 휠로도 확대/축소',
     rotate: '선택한 레이어를 앵커 포인트를 중심으로 돌립니다 (Shift: 45°씩)',
     anchor: '앵커 포인트(⊕)를 끌어 옮깁니다. 그림은 제자리에 있습니다',
-    shape: '컴포지션에서 끌어 모양을 그립니다 (Shift: 정사각형·정원). 모양 레이어를 선택해 두면 그 안에 더합니다',
+    shape: '컴포지션에서 끌어 모양을 그립니다 (Shift: 정사각형·정원). 모양 레이어를 선택해 두면 그 안에 더하고, 다른 레이어를 선택해 두면 마스크를 그립니다',
     text: '컴포지션을 눌러 새 글자를 입력합니다 · 글자를 누르면 고칩니다',
+    pen: '눌러서 점 추가, 끌어서 곡선 · 첫 점을 누르면 닫힙니다 (Enter: 끝내기) · 레이어를 선택해 두면 마스크, 아니면 모양 패스 · Alt+점: 꼭짓점 변환',
   };
   function paint() {
     for (const [id, b] of btns) {
@@ -45,7 +46,8 @@ export function createToolbar() {
     const sb = btns.get('shape');
     if (sb) sb.replaceChildren(icon(M.ui.shapeKind === 'ellipse' ? 'ellipseTool' : 'rectShape', 17));
     kind.value = M.ui.shapeKind;
-    shapeOpts.hidden = M.ui.tool !== 'shape';
+    shapeOpts.hidden = M.ui.tool !== 'shape' && M.ui.tool !== 'pen';
+    kind.hidden = M.ui.tool === 'pen';
     hint.textContent = HINTS[M.ui.tool] || '';
   }
   function build() {

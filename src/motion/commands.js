@@ -89,7 +89,10 @@ C.newComp = (settings = {}) => {
 /** 컴포지션 설정 (Ctrl+K). Shortening a comp keeps layers; the work area is kept inside it. */
 C.compSettings = (c, s) => {
   M.edit('컴포지션 설정', () => {
+    // a work area over the whole comp follows a new length (After Effects)
+    const whole = c.workArea.start < 1e-6 && Math.abs(c.workArea.end - c.duration) < 1e-6;
     Object.assign(c, s);
+    if (whole) c.workArea = { start: 0, end: c.duration };
     c.workArea.end = Math.min(c.workArea.end, c.duration);
     c.workArea.start = Math.min(c.workArea.start, Math.max(0, c.workArea.end - 1 / c.fps));
     if (!(c.workArea.end > c.workArea.start)) c.workArea = { start: 0, end: c.duration };

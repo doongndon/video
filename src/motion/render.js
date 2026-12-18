@@ -24,7 +24,25 @@ import { PROP_DEFS } from './props.js';
 import { drawText, textBounds } from './text.js';
 import { drawContents, contentsBounds } from './shapes.js';
 
-export const renderHooks = { needsBuffer: [], processors: [], adjust: [], content: [], compositeLayer: [] };
+export const renderHooks = { needsBuffer: [], processors: [], adjust: [], content: [], compositeLayer: [], drawLayer: [], order: [] };
+//   drawLayer(ctx, L) → bool   draw a layer's picture itself (3D projection, motion blur samples)
+//   order(list, comp, t, env) → list   change the drawing order of visibleLayers (3D depth sort, cameras)
+
+/**
+ * A layer's picture through its transform onto a context at comp pixel scale (the transform of
+ * ctx is replaced). Hooks may take over; `skip` is a hook that calls back here for its own samples.
+ */
+export function drawLayer(ctx, L, skip = null) {
+  for (const fn of renderHooks.drawLayer) if (fn !== skip && fn(ctx, L)) return;
+  const s = L.env.scale || 1;
+  const m = L.matrix;
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+  ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+  drawContent(ctx, L);
+}
+
+/** The source time a footage / precomp layer shows at layer time lt (시간 다시 매핑, markers.js). */
+export const sourceTime = (layer, lt) => (layer.props.timeRemap ? valueAt(layer.props.timeRemap, PROP_DEFS.timeRemap, lt) : lt);
 
 const MAX_DEPTH = 12;
 const pools = [];
@@ -76,7 +94,9 @@ export function renderComp(ctx, comp, t, env) {
     return;
   }
   const project = env.project;
-  for (const { layer, index } of visibleLayers(comp, t)) {
+  let list = visibleLayers(comp, t);
+  for (const fn of renderHooks.order) list = fn(list, comp, t, env) || list;
+  for (const { layer, index } of list) {
     const src = project.items[layer.source];
     if (src?.type === 'footage' && src.kind === 'audio') continue;
     const lt = layerTime(layer, t);
@@ -94,18 +114,14 @@ export function renderComp(ctx, comp, t, env) {
       ctx.save();
       ctx.globalAlpha = opacity;
       ctx.globalCompositeOperation = blend;
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      ctx.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f);
-      drawContent(ctx, L);
+      drawLayer(ctx, L);
       ctx.restore();
       continue;
     }
     const buf = scratch(depth, 1, W, H);
     const bctx = buf.getContext('2d');
     bctx.save();
-    bctx.setTransform(scale, 0, 0, scale, 0, 0);
-    bctx.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f);
-    drawContent(bctx, L);
+    drawLayer(bctx, L);
     bctx.restore();
     for (const fn of renderHooks.processors) fn(buf, L);
     if (renderHooks.compositeLayer.some((fn) => fn(ctx, buf, L))) continue;
@@ -133,7 +149,7 @@ export function drawContent(ctx, L) {
     }
     case 'footage': {
       if (!src) return;
-      const img = env.footage?.drawable(src, lt, `${env.keyPrefix || ''}${layer.id}`);
+      const img = env.footage?.drawable(src, sourceTime(layer, lt), `${env.keyPrefix || ''}${layer.id}`);
       if (img) ctx.drawImage(img, 0, 0, src.width, src.height);
       return;
     }
@@ -147,7 +163,7 @@ export function drawContent(ctx, L) {
       const w = Math.max(1, Math.round(src.width * k));
       const h = Math.max(1, Math.round(src.height * k));
       const c = scratch(depth, 0, w, h);
-      renderComp(c.getContext('2d'), src, lt, { ...env, scale: k, background: false, depth, keyPrefix: `${env.keyPrefix || ''}${layer.id}/` });
+      renderComp(c.getContext('2d'), src, sourceTime(layer, lt), { ...env, scale: k, background: false, depth, keyPrefix: `${env.keyPrefix || ''}${layer.id}/` });
       ctx.drawImage(c, 0, 0, src.width, src.height);
       return;
     }
@@ -182,6 +198,8 @@ export function footageAt(project, comp, t, prefix = '', audible = true, out = [
     if (!layerActiveAt(l, t)) continue;
     const src = project.items[l.source];
     if (!src) continue;
+    // time-remapped layers are seeked frame by frame (and kept silent), not played along
+    if (l.props.timeRemap) continue;
     const lt = layerTime(l, t);
     if (src.type === 'footage' && (src.kind === 'video' || src.kind === 'audio')) {
       const shown = l.enabled !== false || src.kind === 'audio';

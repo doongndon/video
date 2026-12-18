@@ -89,7 +89,16 @@ if (cap?.isNativePlatform?.() && cap.Plugins) {
       return;
     }
     const photoSheet = document.querySelector('.ph-sheet.open .ph-sheet-head button[aria-label="닫기"]');
+    // a phone menu sheet (전체 메뉴, a layer's menu)
+    const menuSheet = document.querySelector('.m-menu-backdrop');
+    if (menuSheet) {
+      menuSheet.querySelector('.m-menu-head button[aria-label="닫기"]')?.click();
+      return;
+    }
+    // the motion editor's sheets (프로젝트, 속성, 학습…)
+    const motionSheet = document.querySelector('.mo-group.mo-sheet .mo-sheet-head .mo-x');
     if (photoSheet) photoSheet.click();
+    else if (motionSheet) motionSheet.click();
     else App.minimizeApp();
   });
   document.documentElement.classList.add('native-app');

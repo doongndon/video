@@ -15,12 +15,15 @@ import { icon } from '../../ui/icons.js';
 import { M } from '../core.js';
 import { C, moveAnchorTo } from '../commands.js';
 import { renderComp, layerContentBounds, visibleLayers } from '../render.js';
-import { layerMatrix, parentMatrix, valueAt, spatialPath } from '../eval.js';
+import { layerMatrix as layerMatrix2D, parentMatrix, valueAt, spatialPath } from '../eval.js';
 import { layerActiveAt, layerTime, LABELS } from '../model.js';
 import { PROP_DEFS, isAnimated } from '../props.js';
 import * as K from '../keys.js';
 
-export const viewerHooks = { overlay: [], pointerDown: [] };
+export const viewerHooks = { overlay: [], pointerDown: [], layerMatrix: null };
+// layerMatrix(comp, layer, t) → DOMMatrix | null: where a layer appears on screen when that is not
+// its 2D matrix (3D layers seen through the camera: the handles and picking follow it)
+const layerMatrix = (c, l, t) => viewerHooks.layerMatrix?.(c, l, t) || layerMatrix2D(c, l, t);
 
 const ZOOMS = [0.015, 0.03, 0.0625, 0.125, 0.25, 0.333, 0.5, 0.667, 1, 1.5, 2, 4, 8, 16];
 const RESOLUTIONS = [['auto', '자동'], [1, '전체'], [0.5, '절반'], [1 / 3, '3분의 1'], [0.25, '4분의 1']];
@@ -704,6 +707,17 @@ export function createViewer() {
       zoomAt(z, w / 2, hh / 2);
     },
     zoomStep,
+    // two-finger pinch and pan on touch screens (ui/touch.js)
+    zoomAt,
+    get zoom() { return vs().z; },
+    panBy(dx, dy) {
+      const v = vs();
+      v.x += dx;
+      v.y += dy;
+      v.fit = false;
+      paintZoomSel();
+      request(false);
+    },
     setResolution(r) {
       res = r;
       resSel.value = String(r);

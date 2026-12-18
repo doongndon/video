@@ -179,7 +179,8 @@ export const compTime = (layer, lt) => layer.startTime + lt * (layer.stretch || 
 /** How long a footage layer's source runs (Infinity for stills, solids, text…). */
 export function sourceDuration(project, layer) {
   const src = project.items[layer.source];
-  if (!src) return Infinity;
+  // 시간 다시 매핑: the layer can run as long as wanted (its frames come from the remap keyframes)
+  if (!src || layer.props?.timeRemap) return Infinity;
   if (src.type === 'comp') return src.duration;
   if (src.type === 'footage' && (src.kind === 'video' || src.kind === 'audio') && src.duration > 0) return src.duration;
   return Infinity;

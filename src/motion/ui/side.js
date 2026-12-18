@@ -34,7 +34,7 @@ export function createEffectControls() {
   const paint = () => {
     const l = M.selectedLayers()[0];
     const fx = l?.props.effects || [];
-    const s = `${l?.id}|${fx.map((e) => `${e.id}:${e.enabled}:${Object.values(e.params).map((p) => (isAnimated(p) ? 'a' : 's')).join('')}`).join(',')}`;
+    const s = `${l?.id}|${fx.map((e) => `${e.id}:${e.enabled}:${Object.values(e.params).map((p) => (isAnimated(p) ? 'a' : 's') + (p.expr ? (p.expr.enabled ? '=' : '-') : '')).join('')}`).join(',')}`;
     if (s === sig) {
       for (const e of editors) e.update();
       return;
@@ -59,8 +59,9 @@ export function createEffectControls() {
         const prop = getProp(l, path);
         const ed = valueEditor(l, path);
         editors.push(ed);
-        const watch = h(`button.mo-watch${isAnimated(prop) ? '.on' : ''}`, { title: '스톱워치', 'aria-label': '스톱워치', onclick: () => M.edit('스톱워치', () => K.toggleStopwatch(l, path)) }, icon('stopwatch', 14));
-        rows.push(h('div.mo-fxc-row', watch, h('span.mo-pname', p.name), ed.el));
+        // Alt+click: add or remove an expression (표현식); '=' marks a property with one
+        const watch = h(`button.mo-watch${isAnimated(prop) ? '.on' : ''}`, { title: '스톱워치 (Alt+클릭: 표현식)', 'aria-label': '스톱워치', onclick: (e) => (e.altKey && M.expr ? M.expr.toggle(l, path) : M.edit('스톱워치', () => K.toggleStopwatch(l, path))) }, icon('stopwatch', 14));
+        rows.push(h(`div.mo-fxc-row${prop?.expr?.enabled ? '.has-expr' : ''}`, watch, h('span.mo-pname', prop?.expr ? `= ${p.name}` : p.name), ed.el));
       }
     }
     el.replaceChildren(...rows);

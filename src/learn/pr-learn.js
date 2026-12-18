@@ -203,7 +203,7 @@ export function createLearnPanel() {
   async function openPractice(id) {
     const L = LESSONS.find((l) => l.id === id);
     if (!L || busy) return;
-    if (appMode.isPhoto()) return toast('영상 편집으로 바꾼 뒤 연습 파일을 여세요');
+    if (!appMode.isVideo()) return toast('영상 편집으로 바꾼 뒤 연습 파일을 여세요');
     busy = { label: '준비 중', f: 0 };
     cur = { id, step: 0 };
     render();
@@ -240,7 +240,7 @@ export function createLearnPanel() {
   let timer = null;
   const tick = () => {
     // nothing to check while the tab is hidden or the photo editor is up (appMode.on hides the coach)
-    if (document.hidden || appMode.isPhoto()) return;
+    if (document.hidden || !appMode.isVideo()) return;
     const L = lesson();
     if (!L || busy || cur.step >= L.steps.length) return syncCoach();
     const st = L.steps[cur.step];
@@ -424,7 +424,7 @@ export function createLearnPanel() {
   function syncCoach() {
     const L = lesson();
     // not over the 홈 screen (no lesson step happens there)
-    const on = !!L && !busy && cur.step < L.steps.length && !appMode.isPhoto() && !visible(el) && !document.querySelector('.modal-backdrop')
+    const on = !!L && !busy && cur.step < L.steps.length && appMode.isVideo() && !visible(el) && !document.querySelector('.modal-backdrop')
       && document.body.dataset.hmode !== 'home';
     coach.hidden = !on;
     if (!on) return;

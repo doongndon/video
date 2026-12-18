@@ -25,6 +25,9 @@ function compDialog(comp = null) {
   const fps = h('select', FPS_CHOICES.map((f) => h('option', { value: f, selected: Math.abs(f - base.fps) < 0.001 }, `${f}`)));
   const dur = h('input', { type: 'text', value: formatTimecode(base.duration, base.fps), title: '시:분:초:프레임' });
   const bg = h('input', { type: 'color', value: base.bgColor || '#000000' });
+  // 고급: motion blur shutter (After Effects' 셔터 각도 / 셔터 위상)
+  const shutter = num(base.shutterAngle ?? 180, { min: 0, max: 720, step: 1 });
+  const phase = num(base.shutterPhase ?? -(base.shutterAngle ?? 180) / 2, { min: -360, max: 360, step: 1 });
   const matchPreset = () => {
     const p = COMP_PRESETS.find((x) => x.width === +w.value && x.height === +hh.value && Math.abs(x.fps - +fps.value) < 0.001);
     preset.value = p ? p.id : '';
@@ -48,7 +51,9 @@ function compDialog(comp = null) {
     formRow('너비 / 높이', w, '×', hh, h('label.mo-check', lock, ' 가로세로 비율 고정')),
     formRow('프레임 속도', fps, ' 초당 프레임'),
     formRow('지속 시간', dur, h('small', ' 시:분:초:프레임 (예: 0:00:10:00 = 10초)')),
-    formRow('배경색', bg));
+    formRow('배경색', bg),
+    formRow('셔터 각도', shutter, '° ', h('small', '모션 블러의 길이 (180° = 프레임의 절반)')),
+    formRow('셔터 위상', phase, '°'));
   openModal({
     title: fresh ? '컴포지션 설정 (새 컴포지션)' : '컴포지션 설정',
     body,
@@ -59,7 +64,7 @@ function compDialog(comp = null) {
         toast('지속 시간을 확인하세요 (예: 0:00:05:00)');
         return false;
       }
-      const s = { name: name.value.trim() || base.name, width: Math.max(4, Math.round(+w.value)), height: Math.max(4, Math.round(+hh.value)), fps: f, duration: Math.round(d * f) / f, bgColor: bg.value };
+      const s = { name: name.value.trim() || base.name, width: Math.max(4, Math.round(+w.value)), height: Math.max(4, Math.round(+hh.value)), fps: f, duration: Math.round(d * f) / f, bgColor: bg.value, shutterAngle: Math.max(0, Math.min(720, +shutter.value || 0)), shutterPhase: Math.max(-360, Math.min(360, +phase.value || 0)) };
       if (fresh) C.newComp(s);
       else C.compSettings(comp, s);
       return true;
@@ -223,8 +228,8 @@ function guideDialog() {
         step(5, '부드럽게', '키프레임(◆)을 끌어 선택하고 F9를 누르면 천천히 들어오고 나가기가 되어 모래시계 모양으로 바뀝니다.'),
         step(6, '미리 보기', 'Space로 재생합니다. 재생 범위는 위쪽 작업 영역 막대(B, N 키)입니다.'),
         step(7, '렌더링', '컴포지션 ▸ 렌더링 대기열에 추가 (Ctrl+M) ▸ 렌더링. MP4 파일로 저장되고, 원하면 영상 편집 프로젝트에도 넣습니다.')),
-      h('p.mo-hint', '작업은 이 브라우저에 자동 저장됩니다. 단축키 목록은 도움말 ▸ 바로 가기 키 (F1).')),
-    buttons: [{ label: '설명서 열기', action: () => import('../../docs/viewer.js').then((m) => m.openDocs('m-start')) }, { label: '샘플 열기', action: () => M.sample() }, { label: '시작하기', primary: true }],
+      h('p.mo-hint', '작업은 이 브라우저에 자동 저장되고, 파일 ▸ 저장 (Ctrl+S)으로 .mmotion 파일을 만들 수 있습니다. 단축키 목록은 도움말 ▸ 바로 가기 키 (F1), 따라 하는 실습은 도움말 ▸ 실습 튜토리얼.')),
+    buttons: [{ label: '설명서 열기', action: () => import('../../docs/viewer.js').then((m) => m.openDocs('m-start')) }, { label: '실습 튜토리얼', action: () => M.showPanel('learn') }, { label: '샘플 열기', action: () => M.sample() }, { label: '시작하기', primary: true }],
   });
 }
 
